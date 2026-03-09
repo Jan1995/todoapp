@@ -47,9 +47,13 @@ export default function AddPage() {
     setIsLoading(true)
 
     try {
+      const userId = Taro.getStorageSync('userId')
       const res = await Network.request({
         url: '/api/todos',
         method: 'POST',
+        header: {
+          'x-user-id': userId,
+        },
         data: {
           title: title.trim(),
           category,

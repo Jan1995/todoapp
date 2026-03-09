@@ -10,9 +10,9 @@ export class TodosController {
   ) {}
 
   @Get()
-  async findAll() {
+  async findAll(@Headers('x-user-id') userId: string) {
     try {
-      const data = await this.todosService.findAll();
+      const data = await this.todosService.findAll(userId);
       return {
         code: 200,
         msg: 'success',
@@ -53,9 +53,12 @@ export class TodosController {
   }
 
   @Post()
-  async create(@Body() body: any) {
+  async create(@Headers('x-user-id') userId: string, @Body() body: any) {
     try {
-      const data = await this.todosService.create(body);
+      const data = await this.todosService.create({
+        ...body,
+        userId,
+      });
       return {
         code: 200,
         msg: 'success',

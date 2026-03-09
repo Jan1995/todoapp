@@ -4,12 +4,19 @@ import type { Todo, InsertTodo, UpdateTodo } from '@/storage/database/shared/sch
 
 @Injectable()
 export class TodosService {
-  async findAll(): Promise<Todo[]> {
+  async findAll(userId?: string): Promise<Todo[]> {
     const client = getSupabaseClient();
-    const { data, error } = await client
+    let query = client
       .from('todos')
       .select('*')
       .order('created_at', { ascending: false });
+
+    // 如果提供了userId，只返回该用户的待办
+    if (userId) {
+      query = query.eq('user_id', userId);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       throw new Error(`Failed to fetch todos: ${error.message}`);

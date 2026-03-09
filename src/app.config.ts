@@ -27,12 +27,6 @@ export default defineAppConfig({
         text: '添加',
         iconPath: './assets/tabbar/plus.png',
         selectedIconPath: './assets/tabbar/plus-active.png'
-      },
-      {
-        pagePath: 'pages/profile/index',
-        text: '我的',
-        iconPath: './assets/tabbar/user.png',
-        selectedIconPath: './assets/tabbar/user-active.png'
       }
     ]
   }

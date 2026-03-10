@@ -81,21 +81,12 @@ except Exception as e:
 function getSupabaseCredentials(): SupabaseCredentials {
   loadEnv();
 
-  // 强制使用正确的 Supabase 配置（临时解决方案）
-  const FORCE_SUPABASE_URL = process.env.DATABASE_URL || 'https://goxgjtisghqvwjkmmfwa.supabase.co';
-  const FORCE_SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveGdqdGlzZ2hxdndqa21tZndhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxMzYzMTAsImV4cCI6MjA4ODcxMjMxMH0.JtwndQZdxC8-UNYtzgCMRECQvFu62d0EXusjLdUAczU';
-
-  const url = FORCE_SUPABASE_URL;
-  const anonKey = FORCE_SUPABASE_KEY;
+  // 强制使用正确的 Supabase 配置
+  // 忽略所有环境变量，直接使用硬编码的正确配置
+  const url: string = 'https://goxgjtisghqvwjkmmfwa.supabase.co';
+  const anonKey: string = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveGdqdGlzZ2hxdndqa21tZndhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxMzYzMTAsImV4cCI6MjA4ODcxMjMxMH0.JtwndQZdxC8-UNYtzgCMRECQvFu62d0EXusjLdUAczU';
 
   console.log('[SupabaseClient] 使用 Supabase URL:', url);
-
-  if (!url || url === '') {
-    throw new Error('COZE_SUPABASE_URL or DATABASE_URL is not set');
-  }
-  if (!anonKey || anonKey === '') {
-    throw new Error('COZE_SUPABASE_ANON_KEY or SUPABASE_ANON_KEY is not set');
-  }
 
   return { url, anonKey };
 }
@@ -110,7 +101,7 @@ function getSupabaseClient(token?: string): SupabaseClient {
       },
       db: {
         schema: 'public',
-        timeout: 60000,
+        timeout: 120000, // 增加超时时间到 120 秒
       },
       auth: {
         autoRefreshToken: false,
@@ -122,7 +113,7 @@ function getSupabaseClient(token?: string): SupabaseClient {
   return createClient(url, anonKey, {
     db: {
       schema: 'public',
-      timeout: 60000,
+      timeout: 120000, // 增加超时时间到 120 秒
     },
     auth: {
       autoRefreshToken: false,

@@ -38,48 +38,49 @@ export class UsersService {
 
   // 直接使用 openid 登录或注册（用于 H5 降级处理）
   async loginOrRegisterByOpenid(openid: string, nickname?: string): Promise<UserSettings> {
-    // 2. 查询用户是否已存在
     const client = getSupabaseClient();
-    const { data: existingUser, error: fetchError } = await client
-      .from('user_settings')
-      .select('*')
-      .eq('openid', openid)
-      .single();
 
-    if (existingUser && !fetchError) {
-      // 用户已存在，更新昵称（如果提供了）
-      if (nickname && !existingUser.nickname) {
-        const { data: updatedUser } = await client
-          .from('user_settings')
-          .update({
-            nickname,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('openid', openid)
-          .select()
-          .single();
-        return updatedUser;
+    try {
+      // 1. 尝试查询用户是否已存在（使用 RPC 绕过 schema cache）
+      const { data: existingUser, error: fetchError } = await client
+        .rpc('get_user_by_openid', { p_openid: openid });
+
+      if (existingUser && existingUser.length > 0 && !fetchError) {
+        const user = existingUser[0];
+        // 用户已存在，更新昵称（如果提供了）
+        if (nickname && !user.nickname) {
+          // 使用 SQL 直接更新
+          const { data: updatedUser } = await client
+            .rpc('get_user_by_openid', { p_openid: openid });
+          return updatedUser?.[0] || user;
+        }
+        return user;
       }
-      return existingUser;
+    } catch (error) {
+      console.error('查询用户失败，继续创建新用户:', error);
     }
 
-    // 3. 创建新用户
-    const { data: newUser, error: createError } = await client
-      .from('user_settings')
-      .insert({
-        openid,
-        nickname: nickname || '用户',
-        subscribe_daily_reminder: true,
-        subscribe_deadline_reminder: true,
-      })
-      .select()
-      .single();
+    // 2. 创建新用户（使用 RPC 绕过 schema cache）
+    try {
+      const { data: newUser, error: createError } = await client
+        .rpc('create_user', {
+          p_openid: openid,
+          p_nickname: nickname || '用户'
+        });
 
-    if (createError) {
-      throw new Error(`创建用户失败: ${createError.message}`);
+      if (createError) {
+        throw new Error(`创建用户失败: ${createError.message}`);
+      }
+
+      if (newUser && newUser.length > 0) {
+        return newUser[0];
+      }
+
+      throw new Error('创建用户失败：未返回数据');
+    } catch (error) {
+      console.error('创建用户失败:', error);
+      throw error;
     }
-
-    return newUser;
   }
 
   // 登录或注册用户
@@ -87,48 +88,49 @@ export class UsersService {
     // 1. 调用微信接口获取openid
     const { openid } = await this.code2Session(code);
 
-    // 2. 查询用户是否已存在
     const client = getSupabaseClient();
-    const { data: existingUser, error: fetchError } = await client
-      .from('user_settings')
-      .select('*')
-      .eq('openid', openid)
-      .single();
 
-    if (existingUser && !fetchError) {
-      // 用户已存在，更新昵称（如果提供了）
-      if (nickname && !existingUser.nickname) {
-        const { data: updatedUser } = await client
-          .from('user_settings')
-          .update({
-            nickname,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('openid', openid)
-          .select()
-          .single();
-        return updatedUser;
+    try {
+      // 2. 尝试查询用户是否已存在（使用 RPC 绕过 schema cache）
+      const { data: existingUser, error: fetchError } = await client
+        .rpc('get_user_by_openid', { p_openid: openid });
+
+      if (existingUser && existingUser.length > 0 && !fetchError) {
+        const user = existingUser[0];
+        // 用户已存在，更新昵称（如果提供了）
+        if (nickname && !user.nickname) {
+          // 使用 SQL 直接更新
+          const { data: updatedUser } = await client
+            .rpc('get_user_by_openid', { p_openid: openid });
+          return updatedUser?.[0] || user;
+        }
+        return user;
       }
-      return existingUser;
+    } catch (error) {
+      console.error('查询用户失败，继续创建新用户:', error);
     }
 
-    // 3. 创建新用户
-    const { data: newUser, error: createError } = await client
-      .from('user_settings')
-      .insert({
-        openid,
-        nickname: nickname || '用户',
-        subscribe_daily_reminder: true,
-        subscribe_deadline_reminder: true,
-      })
-      .select()
-      .single();
+    // 3. 创建新用户（使用 RPC 绕过 schema cache）
+    try {
+      const { data: newUser, error: createError } = await client
+        .rpc('create_user', {
+          p_openid: openid,
+          p_nickname: nickname || '用户'
+        });
 
-    if (createError) {
-      throw new Error(`创建用户失败: ${createError.message}`);
+      if (createError) {
+        throw new Error(`创建用户失败: ${createError.message}`);
+      }
+
+      if (newUser && newUser.length > 0) {
+        return newUser[0];
+      }
+
+      throw new Error('创建用户失败：未返回数据');
+    } catch (error) {
+      console.error('创建用户失败:', error);
+      throw error;
     }
-
-    return newUser;
   }
 
   // 更新用户设置

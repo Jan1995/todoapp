@@ -50,24 +50,21 @@ export class UsersController {
     }
   }
 
-  // 获取或创建用户（登录时调用）
+  // 微信登录
   @Post('login')
   async login(@Body() body: any) {
     try {
-      const { openid, nickname } = body;
-      const user = await this.usersService.getOrCreateUser(openid);
+      const { code, nickname } = body;
 
-      // 如果提供了昵称，更新用户昵称
-      if (nickname && !user.nickname) {
-        const updatedUser = await this.usersService.updateSettings(openid, {
-          nickname,
-        });
+      if (!code) {
         return {
-          code: 200,
-          msg: 'success',
-          data: updatedUser,
+          code: 400,
+          msg: '缺少登录凭证',
+          data: null,
         };
       }
+
+      const user = await this.usersService.loginOrRegister(code, nickname);
 
       return {
         code: 200,

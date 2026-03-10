@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { login, type UserSettings } from '@/utils/loginUtils'
+import AuthModal from '@/components/AuthModal'
 
 interface TodoItem {
   id: string
@@ -25,6 +26,8 @@ export default function TodoListPage() {
   const [currentReminderTodo, setCurrentReminderTodo] = useState<TodoItem | null>(null)
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [loggingIn, setLoggingIn] = useState(false)
 
   // 获取今日日期
   // 获取今日日期
@@ -51,9 +54,9 @@ export default function TodoListPage() {
           duration: 1000
         })
       } else {
-        // 未登录，执行登录
-        console.log('未登录，执行登录')
-        await login()
+        // 未登录，显示授权弹窗
+        console.log('未登录，显示授权弹窗')
+        setShowAuthModal(true)
       }
     } catch (error) {
       console.error('刷新失败:', error)
@@ -64,6 +67,65 @@ export default function TodoListPage() {
     } finally {
       setRefreshing(false)
     }
+  }
+
+  // 授权确认
+  const handleAuthConfirm = async (avatarUrl: string, nickname: string) => {
+    setLoggingIn(true)
+    try {
+      console.log('用户授权:', { avatarUrl, nickname })
+
+      // 调用登录函数（会自动使用 Taro.login 获取 code）
+      const user = await login()
+
+      // 更新昵称
+      if (nickname) {
+        const openid = Taro.getStorageSync('openid')
+        await Network.request({
+          url: '/api/users/settings',
+          method: 'PUT',
+          header: {
+            'x-user-openid': openid,
+          },
+          data: {
+            nickname,
+          },
+        })
+        user.nickname = nickname
+      }
+
+      // 保存授权状态
+      Taro.setStorageSync('hasAuthorized', true)
+
+      setUserSettings(user)
+      setShowAuthModal(false)
+
+      Taro.showToast({
+        title: '授权成功',
+        icon: 'success'
+      })
+
+      // 加载待办列表
+      await loadTodos()
+      await loadUserSettings()
+    } catch (error) {
+      console.error('授权失败:', error)
+      Taro.showToast({
+        title: '授权失败，请重试',
+        icon: 'none'
+      })
+    } finally {
+      setLoggingIn(false)
+    }
+  }
+
+  // 授权取消
+  const handleAuthCancel = () => {
+    setShowAuthModal(false)
+    Taro.showToast({
+      title: '需要授权才能使用',
+      icon: 'none'
+    })
   }
 
   // 加载用户设置
@@ -187,17 +249,24 @@ export default function TodoListPage() {
   }
 
   useLoad(() => {
+    console.log('页面加载，检查登录状态')
+
     // 先检查本地是否有用户信息
     const storedUserId = Taro.getStorageSync('userId')
     const storedOpenid = Taro.getStorageSync('openid')
+    const hasAuthorized = Taro.getStorageSync('hasAuthorized')
+
+    console.log('本地存储状态:', { storedUserId, storedOpenid, hasAuthorized })
 
     if (storedUserId && storedOpenid) {
       // 本地已有用户信息，直接加载待办列表
+      console.log('已登录，加载数据')
       loadTodos()
       loadUserSettings()
     } else {
-      // 没有用户信息，执行登录
-      login()
+      // 没有用户信息，显示授权弹窗
+      console.log('未登录，显示授权弹窗')
+      setShowAuthModal(true)
     }
   })
 

@@ -1,6 +1,7 @@
 export default defineAppConfig({
   pages: [
     'pages/index/index',
+    'pages/add/index',
     'pages/leisure/index',
     'pages/quiz/index',
     'pages/quiz/result',
@@ -23,6 +24,12 @@ export default defineAppConfig({
         text: '待办',
         iconPath: './assets/tabbar/list.png',
         selectedIconPath: './assets/tabbar/list-active.png'
+      },
+      {
+        pagePath: 'pages/add/index',
+        text: '添加',
+        iconPath: './assets/tabbar/plus.png',
+        selectedIconPath: './assets/tabbar/plus-active.png'
       },
       {
         pagePath: 'pages/leisure/index',

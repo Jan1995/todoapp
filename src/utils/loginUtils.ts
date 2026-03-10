@@ -99,8 +99,23 @@ export async function login(): Promise<UserSettings> {
 
     // 降级处理：如果后端登录失败，使用本地模拟登录
     console.log('使用本地模拟登录')
-    const tempOpenid = `local_${Date.now()}`
-    const tempUserId = `local_id_${Date.now()}`
+
+    // 检查是否已有持久化的用户信息
+    let tempOpenid = Taro.getStorageSync('persistent_openid')
+    let tempUserId = Taro.getStorageSync('persistent_userId')
+
+    if (!tempOpenid || !tempUserId) {
+      // 生成新的持久化用户标识符
+      tempOpenid = `local_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+      tempUserId = `local_id_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+
+      // 保存到持久化存储
+      Taro.setStorageSync('persistent_openid', tempOpenid)
+      Taro.setStorageSync('persistent_userId', tempUserId)
+      console.log('创建新的持久化用户标识:', { tempOpenid, tempUserId })
+    } else {
+      console.log('使用已有的持久化用户标识:', { tempOpenid, tempUserId })
+    }
 
     const localUser: UserSettings = {
       id: tempUserId,

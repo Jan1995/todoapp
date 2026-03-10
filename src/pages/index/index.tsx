@@ -73,16 +73,19 @@ export default function TodoListPage() {
 
   // 授权确认
   const handleAuthConfirm = async (avatarUrl: string, nickname: string) => {
+    console.log('========== 用户授权确认 ==========')
     setLoggingIn(true)
     try {
-      console.log('用户授权:', { avatarUrl, nickname })
+      console.log('用户授权信息:', { avatarUrl, nickname })
 
       // 调用登录函数（会自动使用 Taro.login 获取 code）
       const user = await login()
+      console.log('登录返回的用户信息:', user)
 
       // 更新昵称
       if (nickname) {
         const openid = Taro.getStorageSync('openid')
+        console.log('更新昵称，openid:', openid, 'nickname:', nickname)
         await Network.request({
           url: '/api/users/settings',
           method: 'PUT',
@@ -98,6 +101,7 @@ export default function TodoListPage() {
 
       // 保存授权状态
       Taro.setStorageSync('hasAuthorized', true)
+      console.log('授权状态已保存')
 
       setUserSettings(user)
       setShowAuthModal(false)
@@ -256,10 +260,12 @@ export default function TodoListPage() {
     setLoading(true)
     try {
       const storageUserId = Taro.getStorageSync('userId')
-      console.log('加载待办列表，userId:', storageUserId)
+      console.log('========== 开始加载待办列表 ==========')
+      console.log('userId:', storageUserId)
 
       // 先尝试从后端获取
       try {
+        console.log('尝试从后端获取待办列表...')
         const res = await Network.request({
           url: '/api/todos',
           method: 'GET',
@@ -267,20 +273,28 @@ export default function TodoListPage() {
             'x-user-id': storageUserId,
           },
         })
-        console.log('待办列表响应:', res.data)
+        console.log('后端待办列表响应:', res.data)
 
         if (res.data.code === 200) {
+          console.log('后端返回成功，待办数量:', res.data.data?.length || 0)
           setTodos(res.data.data || [])
           return
+        } else {
+          console.log('后端返回失败，code:', res.data.code, 'msg:', res.data.msg)
         }
       } catch (backendError) {
         console.error('后端获取失败，尝试本地存储:', backendError)
       }
 
       // 降级处理：从本地存储读取
+      console.log('尝试从本地存储读取待办列表...')
       const localTodos = Taro.getStorageSync('localTodos') || []
+      console.log('本地存储中的所有待办数量:', localTodos.length)
+
       const userLocalTodos = localTodos.filter((t: TodoItem) => t.user_id === storageUserId)
-      console.log('从本地存储加载待办列表:', userLocalTodos)
+      console.log('筛选后的用户待办数量:', userLocalTodos.length)
+      console.log('筛选后的用户待办:', userLocalTodos)
+
       setTodos(userLocalTodos)
     } catch (error) {
       console.error('加载待办列表失败:', error)
@@ -296,7 +310,8 @@ export default function TodoListPage() {
   }
 
   useLoad(() => {
-    console.log('页面加载，检查登录状态')
+    console.log('========== 页面加载 ==========')
+    console.log('检查登录状态...')
 
     // 先检查本地是否有用户信息
     const storedUserId = Taro.getStorageSync('userId')
@@ -307,7 +322,7 @@ export default function TodoListPage() {
 
     if (storedUserId && storedOpenid) {
       // 本地已有用户信息，直接加载待办列表
-      console.log('已登录，加载数据')
+      console.log('已登录，开始加载数据')
       loadTodos()
       loadUserSettings()
     } else {
@@ -325,13 +340,18 @@ export default function TodoListPage() {
 
   // 每次页面显示时刷新数据（用于添加待办事项后自动刷新）
   useDidShow(() => {
+    console.log('========== 页面显示 ==========')
     const storedUserId = Taro.getStorageSync('userId')
     const storedOpenid = Taro.getStorageSync('openid')
 
+    console.log('用户ID:', storedUserId, 'OpenID:', storedOpenid)
+
     if (storedUserId && storedOpenid) {
-      console.log('页面显示，刷新待办列表')
+      console.log('页面显示，开始刷新待办列表')
       loadTodos()
       loadUserSettings()
+    } else {
+      console.log('页面显示，但用户未登录，跳过刷新')
     }
   })
 

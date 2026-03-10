@@ -100,9 +100,11 @@ export default function AddPage() {
       // 降级处理：使用本地存储
       try {
         const userId = Taro.getStorageSync('userId')
+        console.log('准备保存到本地存储，userId:', userId)
+
         if (userId) {
           const newTodo = {
-            id: `local_${Date.now()}`,
+            id: `local_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
             user_id: userId,
             title: title.trim(),
             category,
@@ -115,10 +117,17 @@ export default function AddPage() {
 
           // 保存到本地存储
           let localTodos = Taro.getStorageSync('localTodos') || []
+          console.log('保存前的本地待办数量:', localTodos.length)
+
           localTodos.push(newTodo)
           Taro.setStorageSync('localTodos', localTodos)
 
           console.log('待办事项已保存到本地存储:', newTodo)
+          console.log('保存后的本地待办数量:', localTodos.length)
+
+          // 验证保存是否成功
+          const verifyTodos = Taro.getStorageSync('localTodos') || []
+          console.log('验证：当前本地待办数量:', verifyTodos.length)
 
           Taro.showToast({
             title: '已保存到本地',

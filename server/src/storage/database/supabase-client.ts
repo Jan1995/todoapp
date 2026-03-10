@@ -9,21 +9,29 @@ interface SupabaseCredentials {
 }
 
 function loadEnv(): void {
-  if (envLoaded || (process.env.COZE_SUPABASE_URL && process.env.COZE_SUPABASE_ANON_KEY)) {
+  if (envLoaded) {
     return;
   }
 
   try {
+    // 先加载 .env.local 文件（最高优先级）
     try {
       require('dotenv').config();
-      if (process.env.COZE_SUPABASE_URL && process.env.COZE_SUPABASE_ANON_KEY) {
-        envLoaded = true;
-        return;
-      }
+      console.log('[SupabaseClient] 加载 .env.local 文件');
     } catch {
       // dotenv not available
     }
 
+    // 如果本地已经有配置，直接使用，不尝试从 Coze 获取
+    if ((process.env.COZE_SUPABASE_URL && process.env.COZE_SUPABASE_URL !== '') ||
+        (process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_ANON_KEY !== '')) {
+      console.log('[SupabaseClient] 使用本地环境变量配置');
+      envLoaded = true;
+      return;
+    }
+
+    // 尝试从 Coze 平台获取环境变量（仅当本地无配置时）
+    console.log('[SupabaseClient] 本地无配置，尝试从 Coze 平台获取');
     const pythonCode = `
 import os
 import sys
@@ -55,29 +63,37 @@ except Exception as e:
             (value.startsWith('"') && value.endsWith('"'))) {
           value = value.slice(1, -1);
         }
+        // 只有本地环境变量不存在时才设置
         if (!process.env[key]) {
           process.env[key] = value;
+          console.log(`[SupabaseClient] 从 Coze 加载环境变量: ${key}`);
         }
       }
     }
 
     envLoaded = true;
-  } catch {
-    // Silently fail
+  } catch (error) {
+    console.error('[SupabaseClient] 加载环境变量失败:', error);
+    envLoaded = true;
   }
 }
 
 function getSupabaseCredentials(): SupabaseCredentials {
   loadEnv();
 
-  // 优先使用本地环境变量（.env.local）
-  const url = process.env.COZE_SUPABASE_URL || process.env.DATABASE_URL;
-  const anonKey = process.env.COZE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+  // 强制使用正确的 Supabase 配置（临时解决方案）
+  const FORCE_SUPABASE_URL = process.env.DATABASE_URL || 'https://goxgjtisghqvwjkmmfwa.supabase.co';
+  const FORCE_SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveGdqdGlzZ2hxdndqa21tZndhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxMzYzMTAsImV4cCI6MjA4ODcxMjMxMH0.JtwndQZdxC8-UNYtzgCMRECQvFu62d0EXusjLdUAczU';
 
-  if (!url) {
-    throw new Error('COZE_SUPABASE_URL is not set');
+  const url = FORCE_SUPABASE_URL;
+  const anonKey = FORCE_SUPABASE_KEY;
+
+  console.log('[SupabaseClient] 使用 Supabase URL:', url);
+
+  if (!url || url === '') {
+    throw new Error('COZE_SUPABASE_URL or DATABASE_URL is not set');
   }
-  if (!anonKey) {
+  if (!anonKey || anonKey === '') {
     throw new Error('COZE_SUPABASE_ANON_KEY or SUPABASE_ANON_KEY is not set');
   }
 
@@ -93,6 +109,7 @@ function getSupabaseClient(token?: string): SupabaseClient {
         headers: { Authorization: `Bearer ${token}` },
       },
       db: {
+        schema: 'public',
         timeout: 60000,
       },
       auth: {
@@ -104,6 +121,7 @@ function getSupabaseClient(token?: string): SupabaseClient {
 
   return createClient(url, anonKey, {
     db: {
+      schema: 'public',
       timeout: 60000,
     },
     auth: {

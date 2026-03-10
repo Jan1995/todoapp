@@ -88,49 +88,72 @@ export class QuizService {
 
   // 开始游戏
   async startGame(userId: string, category: string, questionCount: number = 10): Promise<StartGameResponse> {
-    const client = getSupabaseClient();
+    try {
+      const client = getSupabaseClient();
 
-    // 获取该分类下的所有题目
-    const { data: allQuestions, error } = await client
-      .from('quiz_questions')
-      .select('*')
-      .eq('category', category);
+      console.log('[QuizService] 开始获取题目，category:', category);
+      console.log('[QuizService] Supabase URL:', process.env.COZE_SUPABASE_URL || process.env.DATABASE_URL);
+      console.log('[QuizService] 测试连接，查询所有表...');
+      
+      // 测试查询，看看是否能找到表
+      const { data: testData, error: testError } = await client
+        .from('quiz_questions')
+        .select('id')
+        .limit(1);
+      
+      console.log('[QuizService] 测试查询结果:', { testData, testError });
 
-    if (error) {
+      // 获取该分类下的所有题目
+      const { data: allQuestions, error } = await client
+        .from('quiz_questions')
+        .select('*')
+        .eq('category', category);
+
+      console.log('[QuizService] 查询结果，error:', error, 'data count:', allQuestions?.length);
+
+      if (error) {
+        console.error('[QuizService] 查询失败，错误详情:', error);
+        throw new Error(`获取题目失败: ${error.message}`);
+      }
+
+      if (!allQuestions || allQuestions.length === 0) {
+        console.warn('[QuizService] 该分类下暂无题目');
+        throw new Error('该分类下暂无题目');
+      }
+
+      // 随机打乱并取指定数量
+      const shuffled = allQuestions.sort(() => Math.random() - 0.5);
+      const selectedQuestions = shuffled.slice(0, Math.min(questionCount, allQuestions.length));
+
+      console.log('[QuizService] 选择了', selectedQuestions.length, '道题目');
+
+      // 生成会话ID
+      const sessionId = `${Date.now()}-${Math.random().toString(36).substring(2)}`;
+
+      // 存储游戏会话
+      gameSessions.set(sessionId, {
+        userId,
+        category,
+        questions: selectedQuestions,
+        currentIndex: 0,
+        score: 0,
+        usedRevive: false,
+      });
+
+      // 返回题目（不包含答案）
+      return {
+        sessionId,
+        questions: selectedQuestions.map((q: any) => ({
+          id: q.id,
+          question: q.question,
+          optionA: q.option_a,
+          optionB: q.option_b,
+        }))
+      };
+    } catch (error) {
+      console.error('[QuizService] 启动游戏失败:', error);
       throw new Error('获取题目失败');
     }
-
-    if (!allQuestions || allQuestions.length === 0) {
-      throw new Error('该分类下暂无题目');
-    }
-
-    // 随机打乱并取指定数量
-    const shuffled = allQuestions.sort(() => Math.random() - 0.5);
-    const selectedQuestions = shuffled.slice(0, Math.min(questionCount, allQuestions.length));
-
-    // 生成会话ID
-    const sessionId = `${Date.now()}-${Math.random().toString(36).substring(2)}`;
-
-    // 存储游戏会话
-    gameSessions.set(sessionId, {
-      userId,
-      category,
-      questions: selectedQuestions,
-      currentIndex: 0,
-      score: 0,
-      usedRevive: false,
-    });
-
-    // 返回题目（不包含答案）
-    return {
-      sessionId,
-      questions: selectedQuestions.map((q: any) => ({
-        id: q.id,
-        question: q.question,
-        optionA: q.option_a,
-        optionB: q.option_b,
-      }))
-    };
   }
 
   // 提交答案

@@ -1,7 +1,9 @@
 export default defineAppConfig({
   pages: [
     'pages/index/index',
-    'pages/add/index',
+    'pages/leisure/index',
+    'pages/quiz/index',
+    'pages/quiz/result',
     'pages/profile/index'
   ],
   window: {
@@ -23,10 +25,10 @@ export default defineAppConfig({
         selectedIconPath: './assets/tabbar/list-active.png'
       },
       {
-        pagePath: 'pages/add/index',
-        text: '添加',
-        iconPath: './assets/tabbar/plus.png',
-        selectedIconPath: './assets/tabbar/plus-active.png'
+        pagePath: 'pages/leisure/index',
+        text: '休闲',
+        iconPath: './assets/tabbar/sparkles.png',
+        selectedIconPath: './assets/tabbar/sparkles-active.png'
       },
       {
         pagePath: 'pages/profile/index',

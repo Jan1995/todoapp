@@ -258,25 +258,38 @@ export default function TodoListPage() {
       const storageUserId = Taro.getStorageSync('userId')
       console.log('加载待办列表，userId:', storageUserId)
 
-      const res = await Network.request({
-        url: '/api/todos',
-        method: 'GET',
-        header: {
-          'x-user-id': storageUserId,
-        },
-      })
-      console.log('待办列表响应:', res.data)
-      setTodos(res.data.data || [])
+      // 先尝试从后端获取
+      try {
+        const res = await Network.request({
+          url: '/api/todos',
+          method: 'GET',
+          header: {
+            'x-user-id': storageUserId,
+          },
+        })
+        console.log('待办列表响应:', res.data)
+
+        if (res.data.code === 200) {
+          setTodos(res.data.data || [])
+          return
+        }
+      } catch (backendError) {
+        console.error('后端获取失败，尝试本地存储:', backendError)
+      }
+
+      // 降级处理：从本地存储读取
+      const localTodos = Taro.getStorageSync('localTodos') || []
+      const userLocalTodos = localTodos.filter((t: TodoItem) => t.user_id === storageUserId)
+      console.log('从本地存储加载待办列表:', userLocalTodos)
+      setTodos(userLocalTodos)
     } catch (error) {
       console.error('加载待办列表失败:', error)
-      Taro.showToast({
-        title: '加载失败',
-        icon: 'none'
-      })
-      // 如果加载失败，清除本地存储并重新登录
-      Taro.removeStorageSync('userId')
-      Taro.removeStorageSync('openid')
-      await login()
+
+      // 最后降级：从本地存储读取
+      const storageUserId = Taro.getStorageSync('userId')
+      const localTodos = Taro.getStorageSync('localTodos') || []
+      const userLocalTodos = localTodos.filter((t: TodoItem) => t.user_id === storageUserId)
+      setTodos(userLocalTodos)
     } finally {
       setLoading(false)
     }
@@ -324,11 +337,14 @@ export default function TodoListPage() {
 
   // 切换完成状态
   const toggleComplete = async (todo: TodoItem) => {
+    const newCompleted = !todo.completed
+
     try {
+      // 先尝试更新后端
       await Network.request({
         url: `/api/todos/${todo.id}`,
         method: 'PUT',
-        data: { completed: !todo.completed }
+        data: { completed: newCompleted }
       })
 
       Taro.showToast({
@@ -339,10 +355,31 @@ export default function TodoListPage() {
       await loadTodos()
     } catch (error) {
       console.error('更新状态失败:', error)
-      Taro.showToast({
-        title: '操作失败',
-        icon: 'none'
-      })
+
+      // 降级处理：更新本地存储
+      try {
+        const localTodos = Taro.getStorageSync('localTodos') || []
+        const updatedTodos = localTodos.map((t: TodoItem) => {
+          if (t.id === todo.id) {
+            return { ...t, completed: newCompleted }
+          }
+          return t
+        })
+        Taro.setStorageSync('localTodos', updatedTodos)
+
+        Taro.showToast({
+          title: todo.completed ? '已恢复' : '已完成',
+          icon: 'success'
+        })
+
+        await loadTodos()
+      } catch (localError) {
+        console.error('本地更新失败:', localError)
+        Taro.showToast({
+          title: '操作失败',
+          icon: 'none'
+        })
+      }
     }
   }
 

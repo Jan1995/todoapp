@@ -71,6 +71,11 @@ export default function AddPage() {
 
       console.log('创建待办响应:', res.data)
 
+      // 检查后端返回的状态码
+      if (res.data.code !== 200) {
+        throw new Error(res.data.msg || '创建失败')
+      }
+
       Taro.showToast({
         title: '添加成功',
         icon: 'success'
@@ -91,10 +96,58 @@ export default function AddPage() {
       }, 1500)
     } catch (error) {
       console.error('创建待办失败:', error)
-      Taro.showToast({
-        title: '添加失败',
-        icon: 'none'
-      })
+
+      // 降级处理：使用本地存储
+      try {
+        const userId = Taro.getStorageSync('userId')
+        if (userId) {
+          const newTodo = {
+            id: `local_${Date.now()}`,
+            user_id: userId,
+            title: title.trim(),
+            category,
+            deadline: new Date(getDeadlineString()).toISOString(),
+            priority,
+            completed: false,
+            created_at: new Date().toISOString(),
+            remind_sent_at: null,
+          }
+
+          // 保存到本地存储
+          let localTodos = Taro.getStorageSync('localTodos') || []
+          localTodos.push(newTodo)
+          Taro.setStorageSync('localTodos', localTodos)
+
+          console.log('待办事项已保存到本地存储:', newTodo)
+
+          Taro.showToast({
+            title: '已保存到本地',
+            icon: 'success'
+          })
+
+          // 清空表单
+          setTitle('')
+          setCategory('工作')
+          setPriority('中')
+          setDeadlineDate('')
+          setDeadlineTime('18:00')
+
+          // 跳转到待办列表页
+          setTimeout(() => {
+            Taro.switchTab({
+              url: '/pages/index/index'
+            })
+          }, 1500)
+        } else {
+          throw new Error('用户未登录')
+        }
+      } catch (localError) {
+        console.error('本地保存失败:', localError)
+        Taro.showToast({
+          title: '添加失败',
+          icon: 'none'
+        })
+      }
     } finally {
       setIsLoading(false)
     }

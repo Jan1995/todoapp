@@ -36,6 +36,52 @@ export class UsersService {
     }
   }
 
+  // 直接使用 openid 登录或注册（用于 H5 降级处理）
+  async loginOrRegisterByOpenid(openid: string, nickname?: string): Promise<UserSettings> {
+    // 2. 查询用户是否已存在
+    const client = getSupabaseClient();
+    const { data: existingUser, error: fetchError } = await client
+      .from('user_settings')
+      .select('*')
+      .eq('openid', openid)
+      .single();
+
+    if (existingUser && !fetchError) {
+      // 用户已存在，更新昵称（如果提供了）
+      if (nickname && !existingUser.nickname) {
+        const { data: updatedUser } = await client
+          .from('user_settings')
+          .update({
+            nickname,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('openid', openid)
+          .select()
+          .single();
+        return updatedUser;
+      }
+      return existingUser;
+    }
+
+    // 3. 创建新用户
+    const { data: newUser, error: createError } = await client
+      .from('user_settings')
+      .insert({
+        openid,
+        nickname: nickname || '用户',
+        subscribe_daily_reminder: true,
+        subscribe_deadline_reminder: true,
+      })
+      .select()
+      .single();
+
+    if (createError) {
+      throw new Error(`创建用户失败: ${createError.message}`);
+    }
+
+    return newUser;
+  }
+
   // 登录或注册用户
   async loginOrRegister(code: string, nickname?: string): Promise<UserSettings> {
     // 1. 调用微信接口获取openid
@@ -72,8 +118,8 @@ export class UsersService {
       .insert({
         openid,
         nickname: nickname || '用户',
-        subscribeDailyReminder: true,
-        subscribeDeadlineReminder: true,
+        subscribe_daily_reminder: true,
+        subscribe_deadline_reminder: true,
       })
       .select()
       .single();

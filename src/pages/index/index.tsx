@@ -6,18 +6,24 @@ import { Network } from '@/network'
 
 interface TodoItem {
   id: string
+  user_id: string
   title: string
   category: string
   deadline: string
   priority: '高' | '中' | '低'
   completed: boolean
+  created_at: string
+  remind_sent_at: string | null
 }
 
 interface UserSettings {
   id: string
   openid: string
-  subscribeDailyReminder: boolean
-  subscribeDeadlineReminder: boolean
+  nickname: string
+  subscribe_daily_reminder: boolean
+  subscribe_deadline_reminder: boolean
+  created_at: string
+  updated_at: string | null
 }
 
 export default function TodoListPage() {
@@ -141,8 +147,8 @@ export default function TodoListPage() {
           'x-user-openid': openid,
         },
         data: {
-          subscribeDailyReminder: type === 'daily' ? value : userSettings?.subscribeDailyReminder,
-          subscribeDeadlineReminder: type === 'deadline' ? value : userSettings?.subscribeDeadlineReminder,
+          subscribe_daily_reminder: type === 'daily' ? value : userSettings?.subscribe_daily_reminder,
+          subscribe_deadline_reminder: type === 'deadline' ? value : userSettings?.subscribe_deadline_reminder,
         },
       })
 
@@ -484,13 +490,13 @@ export default function TodoListPage() {
               </View>
               <View
                 className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribeDailyReminder ? 'bg-blue-500' : 'bg-gray-200'
+                  userSettings.subscribe_daily_reminder ? 'bg-blue-500' : 'bg-gray-200'
                 }`}
-                onClick={() => updateSubscription('daily', !userSettings.subscribeDailyReminder)}
+                onClick={() => updateSubscription('daily', !userSettings.subscribe_daily_reminder)}
               >
                 <View
                   className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribeDailyReminder ? 'translate-x-5' : 'translate-x-0'
+                    userSettings.subscribe_daily_reminder ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </View>
@@ -504,13 +510,13 @@ export default function TodoListPage() {
               </View>
               <View
                 className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribeDeadlineReminder ? 'bg-blue-500' : 'bg-gray-200'
+                  userSettings.subscribe_deadline_reminder ? 'bg-blue-500' : 'bg-gray-200'
                 }`}
-                onClick={() => updateSubscription('deadline', !userSettings.subscribeDeadlineReminder)}
+                onClick={() => updateSubscription('deadline', !userSettings.subscribe_deadline_reminder)}
               >
                 <View
                   className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribeDeadlineReminder ? 'translate-x-5' : 'translate-x-0'
+                    userSettings.subscribe_deadline_reminder ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </View>

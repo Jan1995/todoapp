@@ -44,7 +44,13 @@ export class TodosService {
     const client = getSupabaseClient();
     const { data, error } = await client
       .from('todos')
-      .insert(todo)
+      .insert({
+        user_id: todo.userId,
+        title: todo.title,
+        category: todo.category,
+        deadline: todo.deadline,
+        priority: todo.priority,
+      })
       .select()
       .single();
 

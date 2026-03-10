@@ -136,8 +136,8 @@ export class UsersService {
     openid: string,
     settings: Partial<{
       nickname: string;
-      subscribeDailyReminder: boolean;
-      subscribeDeadlineReminder: boolean;
+      subscribe_daily_reminder: boolean;
+      subscribe_deadline_reminder: boolean;
     }>
   ): Promise<UserSettings> {
     const client = getSupabaseClient();

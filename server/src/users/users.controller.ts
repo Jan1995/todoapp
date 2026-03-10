@@ -33,8 +33,8 @@ export class UsersController {
     try {
       const settings = await this.usersService.updateSettings(openid, {
         nickname: body.nickname,
-        subscribeDailyReminder: body.subscribeDailyReminder,
-        subscribeDeadlineReminder: body.subscribeDeadlineReminder,
+        subscribe_daily_reminder: body.subscribe_daily_reminder,
+        subscribe_deadline_reminder: body.subscribe_deadline_reminder,
       });
       return {
         code: 200,

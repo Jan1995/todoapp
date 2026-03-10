@@ -164,22 +164,26 @@ export default function TodoListPage() {
     try {
       const openid = Taro.getStorageSync('openid')
 
-      // 先调用订阅消息授权
+      // 先调用订阅消息授权（仅在小程序环境且开启订阅时）
       if (value && Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
         try {
-          await Taro.requestSubscribeMessage({
-            tmplIds: [
-              process.env.WECHAT_DAILY_REMINDER_TEMPLATE_ID || '',
-              process.env.WECHAT_DEADLINE_REMINDER_TEMPLATE_ID || '',
-            ].filter(Boolean),
-          } as any)
+          // 注意：模板 ID 需要在微信公众平台申请，并替换为实际的模板 ID
+          const tmplIds = ['1Rj8orQJcv7B_bqsn6Jk1yyjnk3j6EhXzccwvkXypQo'] // 替换为你的模板 ID
+            .filter(Boolean)
+
+          if (tmplIds.length > 0) {
+            await Taro.requestSubscribeMessage({
+              tmplIds,
+            } as any)
+          }
         } catch (error) {
           console.error('订阅授权失败:', error)
+          // 授权失败不阻止更新设置，可能用户选择了"保持不再询问"
           Taro.showToast({
-            title: '授权失败',
+            title: '授权失败，但设置已更新',
             icon: 'none',
+            duration: 2000
           })
-          return
         }
       }
 
@@ -196,12 +200,16 @@ export default function TodoListPage() {
         },
       })
 
+      console.log('更新订阅设置响应:', res.data)
+
       if (res.data.code === 200) {
         setUserSettings(res.data.data)
         Taro.showToast({
           title: '设置成功',
           icon: 'success',
         })
+      } else {
+        throw new Error(res.data.msg || '更新失败')
       }
     } catch (error) {
       console.error('更新订阅设置失败:', error)

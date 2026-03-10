@@ -61,6 +61,15 @@ export default function ProfilePage() {
   // 加载用户信息
   const loadUserInfo = async () => {
     try {
+      // 先从本地存储读取用户信息（降级登录的用户）
+      const localUserSettings = Taro.getStorageSync('userSettings')
+      if (localUserSettings) {
+        console.log('从本地存储加载用户信息:', localUserSettings)
+        setUserSettings(localUserSettings)
+        return
+      }
+
+      // 如果本地没有，尝试从后端获取
       const openid = Taro.getStorageSync('openid')
       if (!openid) {
         console.log('没有 openid，跳过加载用户信息')

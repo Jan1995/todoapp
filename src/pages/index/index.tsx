@@ -1,5 +1,5 @@
 import { View, Text, Button } from '@tarojs/components'
-import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
+import Taro, { useLoad, usePullDownRefresh, useDidShow } from '@tarojs/taro'
 import { useState } from 'react'
 import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw, LogOut } from 'lucide-react-taro'
 import { Network } from '@/network'
@@ -308,6 +308,18 @@ export default function TodoListPage() {
   usePullDownRefresh(async () => {
     await loadTodos()
     Taro.stopPullDownRefresh()
+  })
+
+  // 每次页面显示时刷新数据（用于添加待办事项后自动刷新）
+  useDidShow(() => {
+    const storedUserId = Taro.getStorageSync('userId')
+    const storedOpenid = Taro.getStorageSync('openid')
+
+    if (storedUserId && storedOpenid) {
+      console.log('页面显示，刷新待办列表')
+      loadTodos()
+      loadUserSettings()
+    }
   })
 
   // 切换完成状态

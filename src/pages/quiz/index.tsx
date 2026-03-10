@@ -21,14 +21,39 @@ export default function QuizPage() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [score, setScore] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [gameStatus, setGameStatus] = useState<'playing' | 'success' | 'failed'>('playing')
+  const [gameStatus, setGameStatus] = useState<'playing' | 'success' | 'failed' | 'choosing'>('playing')
   const [timeLeft, setTimeLeft] = useState(6)
-  const [showSuccessAnimation, setShowSuccessAnimation] = useState(false)
+  const [characterY, setCharacterY] = useState(100)
+  const [characterX, setCharacterX] = useState(50)
+  const [backgroundPosition, setBackgroundPosition] = useState(0)
+  const [obstacleScale, setObstacleScale] = useState(1)
   const timerRef = useRef<NodeJS.Timeout>()
+  const animationRef = useRef<NodeJS.Timeout>()
 
   useLoad(() => {
     startGame()
   })
+
+  // 背景滚动动画
+  useEffect(() => {
+    if (gameStatus === 'playing') {
+      animationRef.current = setInterval(() => {
+        setBackgroundPosition(prev => (prev + 5) % 100)
+        setObstacleScale(prev => {
+          if (prev < 1.5) {
+            return prev + 0.02
+          }
+          return prev
+        })
+      }, 50)
+    }
+
+    return () => {
+      if (animationRef.current) {
+        clearInterval(animationRef.current)
+      }
+    }
+  }, [gameStatus])
 
   // 倒计时逻辑
   useEffect(() => {
@@ -80,6 +105,9 @@ export default function QuizPage() {
         setScore(0)
         setTimeLeft(6)
         setGameStatus('playing')
+        setCharacterY(100)
+        setCharacterX(50)
+        setObstacleScale(1)
       } else {
         throw new Error(res.data.msg || '游戏启动失败')
       }
@@ -100,12 +128,32 @@ export default function QuizPage() {
   // 超时处理
   const handleTimeout = async () => {
     setGameStatus('failed')
-    await submitAnswer('A') // 提交任意答案触发游戏结束
+    await submitAnswer('A')
+  }
+
+  // 选择路径
+  const selectPath = async (path: 'left' | 'right') => {
+    if (gameStatus !== 'playing') return
+
+    setGameStatus('choosing')
+    const targetX = path === 'left' ? 25 : 75
+
+    // 小人移动动画
+    setCharacterX(targetX)
+    await new Promise(resolve => setTimeout(resolve, 500))
+
+    // 向上冲刺
+    setCharacterY(0)
+    await new Promise(resolve => setTimeout(resolve, 800))
+
+    // 提交答案
+    const answer = path === 'left' ? 'A' : 'B'
+    await submitAnswer(answer)
   }
 
   // 提交答案
   const submitAnswer = async (answer: 'A' | 'B') => {
-    if (gameStatus !== 'playing' || !sessionId || !questions[currentIndex]) {
+    if (!sessionId || !questions[currentIndex]) {
       return
     }
 
@@ -125,7 +173,6 @@ export default function QuizPage() {
         setScore(result.currentScore)
 
         if (!result.correct) {
-          // 答错
           setGameStatus('failed')
           setTimeout(() => {
             navigateToResult(result)
@@ -134,19 +181,18 @@ export default function QuizPage() {
         }
 
         if (result.isFinished) {
-          // 游戏完成
           setGameStatus('success')
           setTimeout(() => {
             navigateToResult(result)
           }, 1500)
         } else {
-          // 答对，进入下一题
-          setShowSuccessAnimation(true)
-          setTimeout(() => {
-            setShowSuccessAnimation(false)
-            setCurrentIndex(result.currentScore)
-            setTimeLeft(6)
-          }, 1000)
+          // 下一题
+          setCharacterY(100)
+          setCharacterX(50)
+          setObstacleScale(1)
+          setCurrentIndex(result.currentScore)
+          setTimeLeft(6)
+          setGameStatus('playing')
         }
       }
     } catch (error: any) {
@@ -169,18 +215,18 @@ export default function QuizPage() {
 
   if (loading) {
     return (
-      <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 flex items-center justify-center">
-        <Text className="text-white text-2xl font-bold animate-bounce">🎮 加载中...</Text>
+      <View className="min-h-screen bg-gradient-to-b from-sky-400 via-blue-500 to-purple-600 flex items-center justify-center">
+        <Text className="text-white text-3xl font-bold animate-pulse">🏎️ 加载赛道...</Text>
       </View>
     )
   }
 
   if (questions.length === 0) {
     return (
-      <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 flex flex-col items-center justify-center px-4">
-        <Text className="text-white text-xl mb-4">📭 该分类下暂无题目</Text>
+      <View className="min-h-screen bg-gradient-to-b from-sky-400 via-blue-500 to-purple-600 flex flex-col items-center justify-center px-4">
+        <Text className="text-white text-2xl mb-6">🏁 暂无赛道</Text>
         <View
-          className="bg-white text-purple-600 px-6 py-3 rounded-full shadow-lg font-bold"
+          className="bg-white text-blue-600 px-8 py-4 rounded-full text-xl font-bold shadow-2xl"
           onClick={() => Taro.navigateBack()}
         >
           返回
@@ -193,181 +239,181 @@ export default function QuizPage() {
   const progress = ((currentIndex + 1) / questions.length) * 100
 
   return (
-    <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 overflow-hidden">
+    <View className="min-h-screen bg-gradient-to-b from-sky-400 via-blue-500 to-purple-600 overflow-hidden relative">
+      {/* 滚动背景 */}
+      <View
+        className="absolute inset-0 opacity-20"
+        style={{
+          backgroundImage: `
+            linear-gradient(to bottom, transparent 49%, rgba(255,255,255,0.3) 50%, transparent 51%),
+            linear-gradient(to bottom, transparent 49%, rgba(255,255,255,0.3) 50%, transparent 51%)
+          `,
+          backgroundSize: '50px 50px, 100px 100px',
+          backgroundPosition: `0 ${backgroundPosition}px, 25px ${backgroundPosition}px`,
+          animation: 'scroll 1s linear infinite'
+        }}
+      />
+
       {/* 头部 */}
-      <View className="bg-white/90 backdrop-blur-sm px-4 py-3 flex items-center justify-between shadow-lg">
+      <View className="relative z-10 bg-white/90 backdrop-blur-sm px-4 py-3 flex items-center justify-between shadow-xl">
         <View className="flex items-center">
-          <ArrowLeft size={24} color="#7c3aed" onClick={() => Taro.navigateBack()} />
-          <Text className="ml-3 text-lg font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+          <ArrowLeft size={24} color="#3b82f6" onClick={() => Taro.navigateBack()} />
+          <Text className="ml-3 text-lg font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             {categoryName}
           </Text>
         </View>
-        <View className="flex items-center bg-yellow-100 px-3 py-1 rounded-full">
-          <Trophy size={20} color="#f59e0b" />
-          <Text className="ml-1 text-lg font-bold text-yellow-700">{score} ⭐</Text>
+        <View className="flex items-center space-x-3">
+          <View className="bg-yellow-100 px-3 py-1 rounded-full">
+            <Trophy size={18} color="#f59e0b" />
+            <Text className="ml-1 text-lg font-bold text-yellow-700">{score}</Text>
+          </View>
         </View>
       </View>
 
       {/* 游戏区域 */}
-      <View className="px-4 mt-4">
-        {/* 路径和小人 */}
-        <View className="bg-white/80 backdrop-blur-sm rounded-3xl p-4 shadow-xl mb-4">
-          {/* 进度路径 */}
-          <View className="bg-gray-200 rounded-full h-4 overflow-hidden mb-2">
-            <View
-              className="h-full transition-all duration-500 bg-gradient-to-r from-green-400 via-blue-500 to-purple-600"
-              style={{ width: `${progress}%` }}
-            />
-          </View>
-
-          {/* 小人和路径 */}
-          <View className="relative bg-gradient-to-r from-green-100 to-blue-100 rounded-2xl p-4 min-h-32">
-            {/* 路径装饰 */}
-            <View className="absolute inset-0 flex items-center justify-around opacity-30">
-              {[...Array(5)].map((_, i) => (
-                <View key={i} className="w-3 h-3 bg-purple-400 rounded-full" />
-              ))}
+      <View className="relative z-10 h-full">
+        {/* 问题显示区域 */}
+        <View className="bg-white/95 backdrop-blur-sm mx-4 mt-4 rounded-3xl p-5 shadow-2xl border-4 border-blue-300">
+          <View className="flex items-center justify-between mb-2">
+            <View className="bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-bold">
+              第 {currentIndex + 1} 关
             </View>
+            <View className={`text-2xl font-bold ${timeLeft <= 3 ? 'text-red-500 animate-pulse' : 'text-blue-600'}`}>
+              ⏱️ {timeLeft}s
+            </View>
+          </View>
+          <Text className="text-xl font-bold text-gray-800 leading-relaxed text-center">
+            {currentQuestion.question}
+          </Text>
+        </View>
 
-            {/* 卡通小人 */}
+        {/* 赛道区域 */}
+        <View className="relative mt-4 mx-4 h-96 bg-gradient-to-b from-gray-700 to-gray-900 rounded-3xl overflow-hidden shadow-2xl border-4 border-yellow-400">
+          {/* 赛道背景 */}
+          <View
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(to bottom, #374151 0%, #1f2937 50%, #374151 100%)`,
+              backgroundSize: '100% 200px',
+              backgroundPosition: `0 ${backgroundPosition}px`
+            }}
+          />
+
+          {/* 赛道线条 */}
+          <View className="absolute left-1/2 top-0 bottom-0 w-1 border-l-4 border-dashed border-yellow-400 transform -translate-x-1/2 opacity-50" />
+
+          {/* 路径分叉 */}
+          <View className="absolute top-20 left-0 right-0 flex justify-center space-x-8">
+            {/* 左路径 */}
             <View
-              className={`absolute transition-all duration-500 ${showSuccessAnimation ? 'animate-bounce' : ''}`}
-              style={{
-                left: `${progress}%`,
-                top: '50%',
-                transform: 'translate(-50%, -50%)'
-              }}
+              className="relative w-32 h-48 bg-gradient-to-b from-gray-600 to-gray-800 rounded-2xl border-4 border-green-400 flex flex-col items-center justify-center shadow-lg hover:scale-105 transition-transform active:scale-95"
+              onClick={() => selectPath('left')}
             >
-              <View className="text-5xl">
-                {gameStatus === 'failed' ? '😵' : gameStatus === 'success' ? '🎉' : '🏃'}
+              <View className="absolute inset-0 flex items-center justify-center">
+                <Text className="text-6xl" style={{ transform: `scale(${obstacleScale})` }}>
+                  🪨
+                </Text>
+              </View>
+              <View className="relative z-10 bg-green-500 text-white px-3 py-2 rounded-xl text-center mt-32">
+                <Text className="text-sm font-bold">A</Text>
+                <Text className="text-xs mt-1 block">{currentQuestion.optionA}</Text>
               </View>
             </View>
 
-            {/* 阻碍物（当前题目位置） */}
+            {/* 右路径 */}
             <View
-              className="absolute right-4 top-1/2 transform -translate-y-1/2 transition-all duration-500"
-              style={{
-                opacity: showSuccessAnimation ? 0 : 1,
-                transform: showSuccessAnimation ? 'translateY(-50%) scale(0)' : 'translateY(-50%) scale(1)'
-              }}
+              className="relative w-32 h-48 bg-gradient-to-b from-gray-600 to-gray-800 rounded-2xl border-4 border-purple-400 flex flex-col items-center justify-center shadow-lg hover:scale-105 transition-transform active:scale-95"
+              onClick={() => selectPath('right')}
             >
-              <View className="text-4xl animate-pulse">🧱</View>
+              <View className="absolute inset-0 flex items-center justify-center">
+                <Text className="text-6xl" style={{ transform: `scale(${obstacleScale})` }}>
+                  🧱
+                </Text>
+              </View>
+              <View className="relative z-10 bg-purple-500 text-white px-3 py-2 rounded-xl text-center mt-32">
+                <Text className="text-sm font-bold">B</Text>
+                <Text className="text-xs mt-1 block">{currentQuestion.optionB}</Text>
+              </View>
             </View>
           </View>
 
-          {/* 题目信息 */}
-          <View className="mt-3 text-center">
-            <Text className="text-sm font-semibold text-purple-700">
-              第 {currentIndex + 1} 关 / 共 {questions.length} 关
-            </Text>
+          {/* 赛车小人 */}
+          <View
+            className="absolute transition-all duration-500 z-20"
+            style={{
+              left: `${characterX}%`,
+              top: `${characterY}%`,
+              transform: 'translate(-50%, -50%)'
+            }}
+          >
+            <View className="relative">
+              <Text className="text-7xl">
+                {gameStatus === 'failed' ? '💥' : gameStatus === 'success' ? '🏆' : '🏎️'}
+              </Text>
+              {/* 尾焰效果 */}
+              {gameStatus === 'playing' && (
+                <View className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 flex space-x-1">
+                  <View className="w-2 h-3 bg-orange-500 rounded-full animate-ping" />
+                  <View className="w-2 h-3 bg-yellow-500 rounded-full animate-ping" style={{ animationDelay: '0.1s' }} />
+                  <View className="w-2 h-3 bg-red-500 rounded-full animate-ping" style={{ animationDelay: '0.2s' }} />
+                </View>
+              )}
+            </View>
           </View>
+
+          {/* 速度线 */}
+          {gameStatus === 'playing' && (
+            <View className="absolute inset-0 pointer-events-none">
+              {[...Array(8)].map((_, i) => (
+                <View
+                  key={i}
+                  className="absolute left-1/2 w-1 h-8 bg-white/30 transform -translate-x-1/2"
+                  style={{
+                    top: `${(i * 15 + backgroundPosition) % 100}%`,
+                    animation: `move ${1 + Math.random()}s linear infinite`
+                  }}
+                />
+              ))}
+            </View>
+          )}
         </View>
 
-        {/* 倒计时 */}
-        <View className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl mb-4">
+        {/* 进度条 */}
+        <View className="mx-4 mt-4 bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl">
           <View className="flex items-center justify-between mb-2">
-            <Text className="font-bold text-gray-700">⏱️ 时间</Text>
-            <Text className={`text-2xl font-bold ${timeLeft <= 3 ? 'text-red-500 animate-pulse' : 'text-purple-600'}`}>
-              {timeLeft}s
-            </Text>
+            <Text className="font-bold text-gray-700">🏁 进度</Text>
+            <Text className="text-sm font-bold text-blue-600">{Math.round(progress)}%</Text>
           </View>
           <View className="bg-gray-200 rounded-full h-3 overflow-hidden">
             <View
-              className={`h-full transition-all duration-100 ${
-                timeLeft <= 2 ? 'bg-red-500' : timeLeft <= 4 ? 'bg-yellow-500' : 'bg-gradient-to-r from-green-400 to-blue-500'
-              }`}
-              style={{ width: `${(timeLeft / 6) * 100}%` }}
+              className="h-full bg-gradient-to-r from-green-400 via-blue-500 to-purple-600 transition-all duration-500"
+              style={{ width: `${progress}%` }}
             />
           </View>
         </View>
-
-        {/* 题目卡片 */}
-        {gameStatus === 'playing' && (
-          <View className="bg-white rounded-3xl p-6 shadow-xl mb-4 border-4 border-purple-200">
-            <View className="flex items-center mb-3">
-              <View className="bg-purple-500 text-white px-3 py-1 rounded-full text-sm font-bold">
-                题目
-              </View>
-              <View className="ml-2 flex-1 h-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full opacity-50" />
-            </View>
-            <Text className="text-xl font-bold text-gray-800 leading-relaxed text-center py-2">
-              {currentQuestion.question}
-            </Text>
-          </View>
-        )}
-
-        {/* 答案选项 */}
-        {gameStatus === 'playing' && (
-          <View className="space-y-3">
-            <View
-              className="bg-white rounded-2xl p-5 shadow-xl border-4 border-green-300 hover:border-green-500 transition-all active:scale-95"
-              onClick={() => submitAnswer('A')}
-            >
-              <View className="flex items-center justify-between">
-                <View className="flex items-center flex-1">
-                  <View className="w-12 h-12 bg-gradient-to-br from-green-400 to-green-600 rounded-xl flex items-center justify-center mr-4 shadow-lg">
-                    <Text className="text-2xl font-bold text-white">A</Text>
-                  </View>
-                  <Text className="text-lg font-semibold text-gray-800 flex-1">
-                    {currentQuestion.optionA}
-                  </Text>
-                </View>
-                <View className="text-2xl">✨</View>
-              </View>
-            </View>
-
-            <View
-              className="bg-white rounded-2xl p-5 shadow-xl border-4 border-blue-300 hover:border-blue-500 transition-all active:scale-95"
-              onClick={() => submitAnswer('B')}
-            >
-              <View className="flex items-center justify-between">
-                <View className="flex items-center flex-1">
-                  <View className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center mr-4 shadow-lg">
-                    <Text className="text-2xl font-bold text-white">B</Text>
-                  </View>
-                  <Text className="text-lg font-semibold text-gray-800 flex-1">
-                    {currentQuestion.optionB}
-                  </Text>
-                </View>
-                <View className="text-2xl">💎</View>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* 成功动画 */}
-        {showSuccessAnimation && (
-          <View className="fixed inset-0 bg-green-500/90 flex items-center justify-center z-50 animate-pulse">
-            <View className="text-center">
-              <Text className="text-8xl animate-bounce">🎉</Text>
-              <Text className="text-white text-3xl font-bold mt-4">太棒了！</Text>
-              <Text className="text-white text-xl mt-2">继续前进！</Text>
-            </View>
-          </View>
-        )}
-
-        {/* 失败动画 */}
-        {gameStatus === 'failed' && (
-          <View className="fixed inset-0 bg-red-500/90 flex items-center justify-center z-50">
-            <View className="text-center">
-              <Text className="text-8xl">😵</Text>
-              <Text className="text-white text-3xl font-bold mt-4">挑战失败！</Text>
-              <Text className="text-white text-xl mt-2">不要灰心，再试一次！</Text>
-            </View>
-          </View>
-        )}
-
-        {/* 完成动画 */}
-        {gameStatus === 'success' && (
-          <View className="fixed inset-0 bg-yellow-500/90 flex items-center justify-center z-50">
-            <View className="text-center">
-              <Text className="text-8xl animate-bounce">🏆</Text>
-              <Text className="text-white text-3xl font-bold mt-4">通关成功！</Text>
-              <Text className="text-white text-xl mt-2">你太厉害了！</Text>
-            </View>
-          </View>
-        )}
       </View>
+
+      {/* 失败动画 */}
+      {gameStatus === 'failed' && (
+        <View className="fixed inset-0 bg-red-500/95 flex items-center justify-center z-50 animate-pulse">
+          <View className="text-center">
+            <Text className="text-9xl">💥</Text>
+            <Text className="text-white text-4xl font-bold mt-6">撞车了！</Text>
+            <Text className="text-white text-xl mt-3">选错了，下次小心哦！</Text>
+          </View>
+        </View>
+      )}
+
+      {/* 成功动画 */}
+      {gameStatus === 'success' && (
+        <View className="fixed inset-0 bg-yellow-500/95 flex items-center justify-center z-50">
+          <View className="text-center">
+            <Text className="text-9xl animate-bounce">🏆</Text>
+            <Text className="text-white text-4xl font-bold mt-6">通关成功！</Text>
+            <Text className="text-white text-xl mt-3">你是最棒的赛车手！</Text>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

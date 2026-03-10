@@ -1,7 +1,7 @@
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import Taro, { useLoad, useRouter } from '@tarojs/taro'
-import { useState } from 'react'
-import { ArrowLeft, Trophy, X, Play } from 'lucide-react-taro'
+import { useState, useEffect, useRef } from 'react'
+import { ArrowLeft, Trophy } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Question {
@@ -21,13 +21,31 @@ export default function QuizPage() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [score, setScore] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  const [showReviveModal, setShowReviveModal] = useState(false)
-  const [watchingAd, setWatchingAd] = useState(false)
+  const [gameStatus, setGameStatus] = useState<'playing' | 'success' | 'failed'>('playing')
+  const [timeLeft, setTimeLeft] = useState(6)
+  const [showSuccessAnimation, setShowSuccessAnimation] = useState(false)
+  const timerRef = useRef<NodeJS.Timeout>()
 
   useLoad(() => {
     startGame()
   })
+
+  // 倒计时逻辑
+  useEffect(() => {
+    if (gameStatus === 'playing' && timeLeft > 0) {
+      timerRef.current = setTimeout(() => {
+        setTimeLeft(timeLeft - 1)
+      }, 1000)
+    } else if (timeLeft === 0 && gameStatus === 'playing') {
+      handleTimeout()
+    }
+
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current)
+      }
+    }
+  }, [timeLeft, gameStatus])
 
   // 开始游戏
   const startGame = async () => {
@@ -60,6 +78,8 @@ export default function QuizPage() {
         setQuestions(res.data.data.questions)
         setCurrentIndex(0)
         setScore(0)
+        setTimeLeft(6)
+        setGameStatus('playing')
       } else {
         throw new Error(res.data.msg || '游戏启动失败')
       }
@@ -77,13 +97,18 @@ export default function QuizPage() {
     }
   }
 
+  // 超时处理
+  const handleTimeout = async () => {
+    setGameStatus('failed')
+    await submitAnswer('A') // 提交任意答案触发游戏结束
+  }
+
   // 提交答案
   const submitAnswer = async (answer: 'A' | 'B') => {
-    if (submitting || !sessionId || !questions[currentIndex]) {
+    if (gameStatus !== 'playing' || !sessionId || !questions[currentIndex]) {
       return
     }
 
-    setSubmitting(true)
     try {
       const res = await Network.request({
         url: '/api/quiz/answer',
@@ -97,99 +122,45 @@ export default function QuizPage() {
 
       if (res.data.code === 200) {
         const result = res.data.data
-
         setScore(result.currentScore)
 
-        if (result.isFinished) {
-          // 游戏结束
-          if (result.ranking) {
-            // 跳转到结果页面
-            Taro.redirectTo({
-              url: `/pages/quiz/result?score=${result.currentScore}&totalQuestions=${result.totalQuestions}&bestScore=${result.ranking.bestScore}&beatPercentage=${result.ranking.beatPercentage}&totalUsers=${result.ranking.totalUsers}`
-            })
-          } else {
-            // 显示错误提示
-            throw new Error('游戏数据异常')
-          }
-        } else if (!result.correct && result.canRevive) {
-          // 答错但可以复活
-          setShowReviveModal(true)
-        } else {
-          // 继续下一题
-          setCurrentIndex(result.currentScore) // currentScore 等于已答对的题数
+        if (!result.correct) {
+          // 答错
+          setGameStatus('failed')
+          setTimeout(() => {
+            navigateToResult(result)
+          }, 1500)
+          return
         }
-      } else {
-        throw new Error(res.data.msg || '提交失败')
+
+        if (result.isFinished) {
+          // 游戏完成
+          setGameStatus('success')
+          setTimeout(() => {
+            navigateToResult(result)
+          }, 1500)
+        } else {
+          // 答对，进入下一题
+          setShowSuccessAnimation(true)
+          setTimeout(() => {
+            setShowSuccessAnimation(false)
+            setCurrentIndex(result.currentScore)
+            setTimeLeft(6)
+          }, 1000)
+        }
       }
     } catch (error: any) {
       console.error('提交答案失败:', error)
-      Taro.showToast({
-        title: error.message || '提交失败',
-        icon: 'none'
-      })
-    } finally {
-      setSubmitting(false)
     }
   }
 
-  // 使用复活卡
-  const handleRevive = async () => {
-    setWatchingAd(true)
-
-    // 模拟观看广告（3秒）
-    setTimeout(async () => {
-      try {
-        const res = await Network.request({
-          url: '/api/quiz/revive',
-          method: 'POST',
-          data: {
-            sessionId
-          }
-        })
-
-        if (res.data.code === 200) {
-          setShowReviveModal(false)
-          Taro.showToast({
-            title: '复活成功！',
-            icon: 'success'
-          })
-        } else {
-          throw new Error(res.data.msg || '复活失败')
-        }
-      } catch (error: any) {
-        console.error('复活失败:', error)
-        Taro.showToast({
-          title: error.message || '复活失败',
-          icon: 'none'
-        })
-      } finally {
-        setWatchingAd(false)
-      }
-    }, 3000)
-  }
-
-  // 放弃复活
-  const handleGiveUp = async () => {
-    try {
-      const res = await Network.request({
-        url: '/api/quiz/ranking',
-        method: 'GET',
-        data: {
-          userId: Taro.getStorageSync('userId'),
-          category,
-          currentScore: score
-        }
+  // 跳转到结果页面
+  const navigateToResult = (result: any) => {
+    if (result.ranking) {
+      Taro.redirectTo({
+        url: `/pages/quiz/result?score=${result.currentScore}&totalQuestions=${result.totalQuestions}&bestScore=${result.ranking.bestScore}&beatPercentage=${result.ranking.beatPercentage}&totalUsers=${result.ranking.totalUsers}`
       })
-
-      if (res.data.code === 200) {
-        const ranking = res.data.data
-        Taro.redirectTo({
-          url: `/pages/quiz/result?score=${score}&totalQuestions=${questions.length}&bestScore=${ranking.bestScore}&beatPercentage=${ranking.beatPercentage}&totalUsers=${ranking.totalUsers}`
-        })
-      }
-    } catch (error) {
-      console.error('获取排名失败:', error)
-      // 即使失败也跳转
+    } else {
       Taro.redirectTo({
         url: `/pages/quiz/result?score=${score}&totalQuestions=${questions.length}&bestScore=${score}&beatPercentage=0&totalUsers=0`
       })
@@ -198,153 +169,205 @@ export default function QuizPage() {
 
   if (loading) {
     return (
-      <View className="min-h-full bg-gray-50 flex items-center justify-center">
-        <Text className="text-gray-500">加载中...</Text>
+      <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 flex items-center justify-center">
+        <Text className="text-white text-2xl font-bold animate-bounce">🎮 加载中...</Text>
       </View>
     )
   }
 
   if (questions.length === 0) {
     return (
-      <View className="min-h-full bg-gray-50 flex flex-col items-center justify-center px-4">
-        <Text className="text-lg text-gray-600 mb-4">该分类下暂无题目</Text>
-        <Button onClick={() => Taro.navigateBack()} className="bg-blue-500 text-white">
+      <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 flex flex-col items-center justify-center px-4">
+        <Text className="text-white text-xl mb-4">📭 该分类下暂无题目</Text>
+        <View
+          className="bg-white text-purple-600 px-6 py-3 rounded-full shadow-lg font-bold"
+          onClick={() => Taro.navigateBack()}
+        >
           返回
-        </Button>
+        </View>
       </View>
     )
   }
 
   const currentQuestion = questions[currentIndex]
+  const progress = ((currentIndex + 1) / questions.length) * 100
 
   return (
-    <View className="min-h-full bg-gray-50">
+    <View className="min-h-full bg-gradient-to-b from-purple-400 via-pink-300 to-yellow-300 overflow-hidden">
       {/* 头部 */}
-      <View className="bg-white px-4 py-3 flex items-center justify-between shadow-sm">
+      <View className="bg-white/90 backdrop-blur-sm px-4 py-3 flex items-center justify-between shadow-lg">
         <View className="flex items-center">
-          <ArrowLeft size={20} color="#6b7280" onClick={() => Taro.navigateBack()} />
-          <Text className="ml-3 text-base font-semibold text-gray-900">
+          <ArrowLeft size={24} color="#7c3aed" onClick={() => Taro.navigateBack()} />
+          <Text className="ml-3 text-lg font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
             {categoryName}
           </Text>
         </View>
-        <View className="flex items-center">
+        <View className="flex items-center bg-yellow-100 px-3 py-1 rounded-full">
           <Trophy size={20} color="#f59e0b" />
-          <Text className="ml-1 text-base font-bold text-gray-900">
-            {score}
-          </Text>
+          <Text className="ml-1 text-lg font-bold text-yellow-700">{score} ⭐</Text>
         </View>
       </View>
 
-      {/* 进度条 */}
-      <View className="px-4 py-3">
-        <View className="bg-gray-200 rounded-full h-2 overflow-hidden">
-          <View
-            className="bg-blue-500 h-full transition-all duration-300"
-            style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-          />
-        </View>
-        <Text className="text-xs text-gray-500 mt-2 text-center">
-          第 {currentIndex + 1} 题 / 共 {questions.length} 题
-        </Text>
-      </View>
+      {/* 游戏区域 */}
+      <View className="px-4 mt-4">
+        {/* 路径和小人 */}
+        <View className="bg-white/80 backdrop-blur-sm rounded-3xl p-4 shadow-xl mb-4">
+          {/* 进度路径 */}
+          <View className="bg-gray-200 rounded-full h-4 overflow-hidden mb-2">
+            <View
+              className="h-full transition-all duration-500 bg-gradient-to-r from-green-400 via-blue-500 to-purple-600"
+              style={{ width: `${progress}%` }}
+            />
+          </View>
 
-      {/* 题目内容 */}
-      <View className="px-4 mt-6">
-        <View className="bg-white rounded-2xl p-6 shadow-sm mb-4">
-          <Text className="text-lg font-medium text-gray-900 leading-relaxed">
-            {currentQuestion.question}
-          </Text>
-        </View>
+          {/* 小人和路径 */}
+          <View className="relative bg-gradient-to-r from-green-100 to-blue-100 rounded-2xl p-4 min-h-32">
+            {/* 路径装饰 */}
+            <View className="absolute inset-0 flex items-center justify-around opacity-30">
+              {[...Array(5)].map((_, i) => (
+                <View key={i} className="w-3 h-3 bg-purple-400 rounded-full" />
+              ))}
+            </View>
 
-        {/* 选项 */}
-        <View className="space-y-3">
-          <View
-            className={`bg-white rounded-2xl p-5 shadow-sm flex items-center justify-between ${
-              submitting ? 'opacity-50' : ''
-            }`}
-            onClick={() => submitAnswer('A')}
-          >
-            <View className="flex items-center flex-1">
-              <View className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center mr-4">
-                <Text className="text-lg font-bold text-blue-600">A</Text>
+            {/* 卡通小人 */}
+            <View
+              className={`absolute transition-all duration-500 ${showSuccessAnimation ? 'animate-bounce' : ''}`}
+              style={{
+                left: `${progress}%`,
+                top: '50%',
+                transform: 'translate(-50%, -50%)'
+              }}
+            >
+              <View className="text-5xl">
+                {gameStatus === 'failed' ? '😵' : gameStatus === 'success' ? '🎉' : '🏃'}
               </View>
-              <Text className="text-base text-gray-900 flex-1">
-                {currentQuestion.optionA}
-              </Text>
+            </View>
+
+            {/* 阻碍物（当前题目位置） */}
+            <View
+              className="absolute right-4 top-1/2 transform -translate-y-1/2 transition-all duration-500"
+              style={{
+                opacity: showSuccessAnimation ? 0 : 1,
+                transform: showSuccessAnimation ? 'translateY(-50%) scale(0)' : 'translateY(-50%) scale(1)'
+              }}
+            >
+              <View className="text-4xl animate-pulse">🧱</View>
             </View>
           </View>
 
-          <View
-            className={`bg-white rounded-2xl p-5 shadow-sm flex items-center justify-between ${
-              submitting ? 'opacity-50' : ''
-            }`}
-            onClick={() => submitAnswer('B')}
-          >
-            <View className="flex items-center flex-1">
-              <View className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center mr-4">
-                <Text className="text-lg font-bold text-purple-600">B</Text>
-              </View>
-              <Text className="text-base text-gray-900 flex-1">
-                {currentQuestion.optionB}
-              </Text>
-            </View>
+          {/* 题目信息 */}
+          <View className="mt-3 text-center">
+            <Text className="text-sm font-semibold text-purple-700">
+              第 {currentIndex + 1} 关 / 共 {questions.length} 关
+            </Text>
           </View>
         </View>
-      </View>
 
-      {/* 复活弹窗 */}
-      {showReviveModal && (
-        <View className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-          <View className="bg-white rounded-3xl p-6 mx-4 w-full max-w-sm">
-            <View className="text-center mb-6">
-              <View className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <X size={32} color="#ef4444" />
+        {/* 倒计时 */}
+        <View className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-xl mb-4">
+          <View className="flex items-center justify-between mb-2">
+            <Text className="font-bold text-gray-700">⏱️ 时间</Text>
+            <Text className={`text-2xl font-bold ${timeLeft <= 3 ? 'text-red-500 animate-pulse' : 'text-purple-600'}`}>
+              {timeLeft}s
+            </Text>
+          </View>
+          <View className="bg-gray-200 rounded-full h-3 overflow-hidden">
+            <View
+              className={`h-full transition-all duration-100 ${
+                timeLeft <= 2 ? 'bg-red-500' : timeLeft <= 4 ? 'bg-yellow-500' : 'bg-gradient-to-r from-green-400 to-blue-500'
+              }`}
+              style={{ width: `${(timeLeft / 6) * 100}%` }}
+            />
+          </View>
+        </View>
+
+        {/* 题目卡片 */}
+        {gameStatus === 'playing' && (
+          <View className="bg-white rounded-3xl p-6 shadow-xl mb-4 border-4 border-purple-200">
+            <View className="flex items-center mb-3">
+              <View className="bg-purple-500 text-white px-3 py-1 rounded-full text-sm font-bold">
+                题目
               </View>
-              <Text className="block text-xl font-bold text-gray-900 mb-2">
-                回答错误
-              </Text>
-              <Text className="text-sm text-gray-600">
-                不要灰心，你可以使用复活卡继续挑战！
-              </Text>
+              <View className="ml-2 flex-1 h-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full opacity-50" />
             </View>
+            <Text className="text-xl font-bold text-gray-800 leading-relaxed text-center py-2">
+              {currentQuestion.question}
+            </Text>
+          </View>
+        )}
 
-            <View className="space-y-3">
-              {!watchingAd ? (
-                <>
-                  <Button
-                    className="w-full bg-blue-500 text-white rounded-xl py-3"
-                    onClick={handleRevive}
-                  >
-                    <View className="flex items-center justify-center">
-                      <Play size={18} color="#ffffff" />
-                      <Text className="ml-2">观看广告复活</Text>
-                    </View>
-                  </Button>
-                  <Button
-                    className="w-full bg-gray-100 text-gray-700 rounded-xl py-3"
-                    onClick={handleGiveUp}
-                  >
-                    查看结果
-                  </Button>
-                </>
-              ) : (
-                <View className="bg-gray-100 rounded-xl py-8 text-center">
-                  <Text className="text-gray-700 mb-2">观看广告中...</Text>
-                  <View className="flex items-center justify-center space-x-1">
-                    {[0, 1, 2].map((i) => (
-                      <View
-                        key={i}
-                        className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"
-                        style={{ animationDelay: `${i * 0.2}s` }}
-                      />
-                    ))}
+        {/* 答案选项 */}
+        {gameStatus === 'playing' && (
+          <View className="space-y-3">
+            <View
+              className="bg-white rounded-2xl p-5 shadow-xl border-4 border-green-300 hover:border-green-500 transition-all active:scale-95"
+              onClick={() => submitAnswer('A')}
+            >
+              <View className="flex items-center justify-between">
+                <View className="flex items-center flex-1">
+                  <View className="w-12 h-12 bg-gradient-to-br from-green-400 to-green-600 rounded-xl flex items-center justify-center mr-4 shadow-lg">
+                    <Text className="text-2xl font-bold text-white">A</Text>
                   </View>
+                  <Text className="text-lg font-semibold text-gray-800 flex-1">
+                    {currentQuestion.optionA}
+                  </Text>
                 </View>
-              )}
+                <View className="text-2xl">✨</View>
+              </View>
+            </View>
+
+            <View
+              className="bg-white rounded-2xl p-5 shadow-xl border-4 border-blue-300 hover:border-blue-500 transition-all active:scale-95"
+              onClick={() => submitAnswer('B')}
+            >
+              <View className="flex items-center justify-between">
+                <View className="flex items-center flex-1">
+                  <View className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center mr-4 shadow-lg">
+                    <Text className="text-2xl font-bold text-white">B</Text>
+                  </View>
+                  <Text className="text-lg font-semibold text-gray-800 flex-1">
+                    {currentQuestion.optionB}
+                  </Text>
+                </View>
+                <View className="text-2xl">💎</View>
+              </View>
             </View>
           </View>
-        </View>
-      )}
+        )}
+
+        {/* 成功动画 */}
+        {showSuccessAnimation && (
+          <View className="fixed inset-0 bg-green-500/90 flex items-center justify-center z-50 animate-pulse">
+            <View className="text-center">
+              <Text className="text-8xl animate-bounce">🎉</Text>
+              <Text className="text-white text-3xl font-bold mt-4">太棒了！</Text>
+              <Text className="text-white text-xl mt-2">继续前进！</Text>
+            </View>
+          </View>
+        )}
+
+        {/* 失败动画 */}
+        {gameStatus === 'failed' && (
+          <View className="fixed inset-0 bg-red-500/90 flex items-center justify-center z-50">
+            <View className="text-center">
+              <Text className="text-8xl">😵</Text>
+              <Text className="text-white text-3xl font-bold mt-4">挑战失败！</Text>
+              <Text className="text-white text-xl mt-2">不要灰心，再试一次！</Text>
+            </View>
+          </View>
+        )}
+
+        {/* 完成动画 */}
+        {gameStatus === 'success' && (
+          <View className="fixed inset-0 bg-yellow-500/90 flex items-center justify-center z-50">
+            <View className="text-center">
+              <Text className="text-8xl animate-bounce">🏆</Text>
+              <Text className="text-white text-3xl font-bold mt-4">通关成功！</Text>
+              <Text className="text-white text-xl mt-2">你太厉害了！</Text>
+            </View>
+          </View>
+        )}
+      </View>
     </View>
   )
 }

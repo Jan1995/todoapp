@@ -1,8 +1,9 @@
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
-import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash } from 'lucide-react-taro'
+import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { login, type UserSettings } from '@/utils/loginUtils'
 
 interface TodoItem {
   id: string
@@ -16,118 +17,52 @@ interface TodoItem {
   remind_sent_at: string | null
 }
 
-interface UserSettings {
-  id: string
-  openid: string
-  nickname: string
-  subscribe_daily_reminder: boolean
-  subscribe_deadline_reminder: boolean
-  created_at: string
-  updated_at: string | null
-}
-
 export default function TodoListPage() {
   const [todos, setTodos] = useState<TodoItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [showReminder, setShowReminder] = useState(false)
   const [currentReminderTodo, setCurrentReminderTodo] = useState<TodoItem | null>(null)
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
   const [showSettings, setShowSettings] = useState(false)
 
   // 获取今日日期
+  // 获取今日日期
   const today = new Date()
   const todayStr = `${today.getMonth() + 1}月${today.getDate()}日`
   const weekDays = ['日', '一', '二', '三', '四', '五', '六']
   const weekStr = `星期${weekDays[today.getDay()]}`
 
-  // 用户登录
-  const login = async () => {
-    const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
-
+  // 刷新数据 / 重新登录
+  const handleRefresh = async () => {
+    setRefreshing(true)
     try {
-      let user
+      const openid = Taro.getStorageSync('openid')
+      const userId = Taro.getStorageSync('userId')
 
-      if (isWeapp) {
-        // 小程序环境：使用 Taro.login 获取 code
-        const loginRes = await Taro.login()
-        const code = loginRes.code
-
-        if (!code) {
-          throw new Error('获取登录凭证失败')
-        }
-
-        // 调用后端登录接口
-        const res = await Network.request({
-          url: '/api/users/login',
-          method: 'POST',
-          data: {
-            code,
-            nickname: '用户',
-          },
-        })
-
-        if (res.data.code === 200) {
-          user = res.data.data
-        } else {
-          throw new Error(res.data.msg || '登录失败')
-        }
-      } else {
-        // H5 环境：使用降级登录（临时 openid）
-        console.log('H5 环境，使用降级登录')
-        // 检查是否已经有临时 openid
-        const storedOpenid = Taro.getStorageSync('openid')
-        if (storedOpenid) {
-          console.log('发现已存储的 openid:', storedOpenid)
-          // 已有 openid，直接登录
-          const res = await Network.request({
-            url: '/api/users/login',
-            method: 'POST',
-            data: {
-              openid: storedOpenid,
-              nickname: '用户',
-            },
-          })
-          console.log('使用已存储 openid 登录响应:', res.data)
-          if (res.data && res.data.code === 200) {
-            user = res.data.data
-          }
-        } else {
-          console.log('没有已存储的 openid，创建新的')
-          // 没有 openid，创建新的
-          const tempOpenid = `h5_temp_${Date.now()}`
-          console.log('创建临时 openid:', tempOpenid)
-          const res = await Network.request({
-            url: '/api/users/login',
-            method: 'POST',
-            data: {
-              openid: tempOpenid,
-              nickname: 'H5用户',
-            },
-          })
-          console.log('新 openid 登录响应:', res.data)
-          if (res.data && res.data.code === 200) {
-            user = res.data.data
-          }
-        }
-      }
-
-      if (user) {
-        setUserSettings(user)
-        Taro.setStorageSync('userId', user.id)
-        Taro.setStorageSync('openid', user.openid)
-        console.log('登录成功:', user)
-        // 登录成功后加载待办列表
+      if (openid && userId) {
+        // 已登录，只刷新数据
+        console.log('刷新数据')
         await loadTodos()
         await loadUserSettings()
+        Taro.showToast({
+          title: '刷新成功',
+          icon: 'success',
+          duration: 1000
+        })
       } else {
-        throw new Error('登录返回数据异常')
+        // 未登录，执行登录
+        console.log('未登录，执行登录')
+        await login()
       }
     } catch (error) {
-      console.error('登录失败:', error)
+      console.error('刷新失败:', error)
       Taro.showToast({
-        title: '登录失败，请刷新重试',
+        title: '刷新失败',
         icon: 'none'
       })
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -395,8 +330,22 @@ export default function TodoListPage() {
             <Text className="text-sm text-gray-500">{todayStr} {weekStr}</Text>
           </View>
         </View>
-        <View onClick={() => setShowSettings(true)}>
-          <Settings size={24} color="#6b7280" />
+        <View className="flex items-center gap-3">
+          {/* 刷新/重新登录按钮 */}
+          <View
+            className={refreshing ? 'opacity-50' : ''}
+            onClick={() => !refreshing && handleRefresh()}
+          >
+            <RefreshCw
+              size={24}
+              color="#6b7280"
+              className={refreshing ? 'animate-spin' : ''}
+            />
+          </View>
+          {/* 设置按钮 */}
+          <View onClick={() => setShowSettings(true)}>
+            <Settings size={24} color="#6b7280" />
+          </View>
         </View>
       </View>
 

@@ -1,18 +1,9 @@
-import { View, Text } from '@tarojs/components'
+import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
 import { Network } from '@/network'
-import { User as UserIcon, CircleCheck, Clock, TriangleAlert, Settings, LogOut } from 'lucide-react-taro'
-
-interface UserSettings {
-  id: string
-  openid: string
-  nickname: string
-  subscribe_daily_reminder: boolean
-  subscribe_deadline_reminder: boolean
-  created_at: string
-  updated_at: string | null
-}
+import { User as UserIcon, CircleCheck, Clock, TriangleAlert, Settings, LogOut, LogIn } from 'lucide-react-taro'
+import { login, type UserSettings } from '@/utils/loginUtils'
 
 interface TodoItem {
   id: string
@@ -34,6 +25,38 @@ export default function ProfilePage() {
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
   const [stats, setStats] = useState<TodoStats>({ completed: 0, overdue: 0, pending: 0 })
   const [loading, setLoading] = useState(false)
+  const [loggingIn, setLoggingIn] = useState(false)
+
+  // 检查是否已登录
+  const isLoggedIn = () => {
+    const openid = Taro.getStorageSync('openid')
+    const userId = Taro.getStorageSync('userId')
+    return !!(openid && userId)
+  }
+
+  // 登录
+  const handleLogin = async () => {
+    setLoggingIn(true)
+    try {
+      const user = await login()
+      setUserSettings(user)
+      Taro.showToast({
+        title: '登录成功',
+        icon: 'success'
+      })
+      // 登录成功后重新加载数据
+      await loadUserInfo()
+      await loadStats()
+    } catch (error) {
+      console.error('登录失败:', error)
+      Taro.showToast({
+        title: '登录失败',
+        icon: 'none'
+      })
+    } finally {
+      setLoggingIn(false)
+    }
+  }
 
   // 加载用户信息
   const loadUserInfo = async () => {
@@ -156,6 +179,68 @@ export default function ProfilePage() {
     await loadStats()
     Taro.stopPullDownRefresh()
   })
+
+  // 未登录状态显示
+  if (!isLoggedIn()) {
+    return (
+      <View className="flex flex-col min-h-full bg-gray-50">
+        {/* 头部 */}
+        <View className="bg-gradient-to-br from-blue-500 to-blue-600 px-6 pt-12 pb-8">
+          <View className="flex items-center">
+            <View className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
+              <UserIcon size={32} color="#ffffff" />
+            </View>
+            <View className="ml-4 flex-1">
+              <Text className="block text-xl font-bold text-white mb-1">
+                未登录
+              </Text>
+              <Text className="block text-sm text-white/80">
+                请登录后查看个人信息
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* 登录提示 */}
+        <View className="px-4 mt-8">
+          <View className="bg-white rounded-2xl shadow-sm p-6 text-center">
+            <LogIn size={48} color="#3b82f6" className="mx-auto mb-4" />
+            <Text className="block text-base font-medium text-gray-900 mb-2">
+              登录以查看您的待办统计
+            </Text>
+            <Text className="block text-sm text-gray-500 mb-6">
+              登录后可以查看您的个人信息、待办统计和订阅设置
+            </Text>
+            <Button
+              className="w-full bg-blue-500 text-white rounded-xl py-3"
+              onClick={() => !loggingIn && handleLogin()}
+            >
+              {loggingIn ? '登录中...' : '立即登录'}
+            </Button>
+          </View>
+        </View>
+
+        {/* 提示信息 */}
+        <View className="px-4 mt-4 mb-8">
+          <View className="bg-blue-50 rounded-xl p-4">
+            <Text className="block text-sm text-blue-500 mb-2">💡 提示</Text>
+            <Text className="block text-xs text-blue-600 leading-relaxed">
+              • 登录后可以查看待办统计{'\n'}
+              • 登录后可以管理订阅设置{'\n'}
+              • 登录后可以退出登录清除数据
+            </Text>
+          </View>
+        </View>
+
+        {/* 加载中遮罩 */}
+        {loggingIn && (
+          <View className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <Text className="text-white text-sm">登录中...</Text>
+          </View>
+        )}
+      </View>
+    )
+  }
 
   return (
     <View className="flex flex-col min-h-full bg-gray-50">

@@ -606,6 +606,23 @@ export default function TodoListPage() {
           </View>
         </View>
       )}
+
+      {/* 授权弹窗 */}
+      <AuthModal
+        visible={showAuthModal}
+        onConfirm={handleAuthConfirm}
+        onCancel={handleAuthCancel}
+      />
+
+      {/* 登录中遮罩 */}
+      {loggingIn && (
+        <View className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <View className="bg-white rounded-2xl p-6 mx-4 w-full max-w-sm text-center">
+            <Text className="text-base font-medium text-gray-900 mb-2">登录中...</Text>
+            <Text className="text-sm text-gray-500">正在获取授权信息</Text>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

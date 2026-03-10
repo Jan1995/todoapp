@@ -1,10 +1,11 @@
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
-import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw } from 'lucide-react-taro'
+import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw, LogOut } from 'lucide-react-taro'
 import { Network } from '@/network'
-import { login, type UserSettings } from '@/utils/loginUtils'
+import { login, logout, type UserSettings } from '@/utils/loginUtils'
 import AuthModal from '@/components/AuthModal'
+import LoginPage from '@/components/LoginPage'
 
 interface TodoItem {
   id: string
@@ -27,6 +28,7 @@ export default function TodoListPage() {
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showLoginPage, setShowLoginPage] = useState(false)
   const [loggingIn, setLoggingIn] = useState(false)
 
   // 获取今日日期
@@ -125,6 +127,38 @@ export default function TodoListPage() {
     Taro.showToast({
       title: '需要授权才能使用',
       icon: 'none'
+    })
+  }
+
+  // LoginPage 登录成功
+  const handleLoginPageSuccess = async (user: UserSettings) => {
+    setUserSettings(user)
+    setShowLoginPage(false)
+
+    Taro.showToast({
+      title: '登录成功',
+      icon: 'success'
+    })
+
+    // 加载待办列表
+    await loadTodos()
+    await loadUserSettings()
+  }
+
+  // 退出登录
+  const handleLogout = async () => {
+    Taro.showModal({
+      title: '提示',
+      content: '确定要退出登录吗？退出后数据将保存在云端，重新登录即可查看',
+      confirmText: '退出',
+      cancelText: '取消',
+      success: async (res) => {
+        if (res.confirm) {
+          logout()
+          setShowSettings(false)
+          setShowLoginPage(true)
+        }
+      }
     })
   }
 
@@ -603,6 +637,17 @@ export default function TodoListPage() {
             <View className="mt-4 p-3 bg-blue-50 rounded-lg">
               <Text className="text-xs text-blue-600">提示：关闭订阅后将不再收到提醒通知</Text>
             </View>
+
+            {/* 退出登录按钮 */}
+            <View className="mt-6">
+              <Button
+                className="w-full bg-red-50 text-red-500 rounded-xl py-3 flex items-center justify-center gap-2"
+                onClick={handleLogout}
+              >
+                <LogOut size={18} color="#ef4444" />
+                <Text className="text-sm font-medium">退出登录</Text>
+              </Button>
+            </View>
           </View>
         </View>
       )}
@@ -613,6 +658,14 @@ export default function TodoListPage() {
         onConfirm={handleAuthConfirm}
         onCancel={handleAuthCancel}
       />
+
+      {/* 登录页面（支持跨设备登录） */}
+      {showLoginPage && (
+        <LoginPage
+          onLoginSuccess={handleLoginPageSuccess}
+          onCancel={() => Taro.reLaunch({ url: '/pages/index/index' })}
+        />
+      )}
 
       {/* 登录中遮罩 */}
       {loggingIn && (

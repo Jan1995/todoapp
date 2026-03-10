@@ -17,6 +17,7 @@ export const userSettings = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()`),
     openid: varchar("openid", { length: 100 }).notNull().unique(),
+    phone: varchar("phone", { length: 20 }).unique(),
     nickname: varchar("nickname", { length: 100 }),
     subscribeDailyReminder: boolean("subscribe_daily_reminder").default(true).notNull(),
     subscribeDeadlineReminder: boolean("subscribe_deadline_reminder").default(true).notNull(),
@@ -24,6 +25,23 @@ export const userSettings = pgTable(
       .defaultNow()
       .notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }),
+  }
+);
+
+// 验证码表
+export const verificationCodes = pgTable(
+  "verification_codes",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    phone: varchar("phone", { length: 20 }).notNull(),
+    code: varchar("code", { length: 10 }).notNull(),
+    type: varchar("type", { length: 20 }).notNull(), // login, bind, unbind
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' })
+      .defaultNow()
+      .notNull(),
   }
 );
 

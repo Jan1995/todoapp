@@ -5,9 +5,10 @@ import { TodosModule } from '@/todos/todos.module';
 import { WechatModule } from '@/wechat/wechat.module';
 import { SchedulerModule } from '@/scheduler/scheduler.module';
 import { UsersModule } from '@/users/users.module';
+import { AuthModule } from '@/auth/auth.module';
 
 @Module({
-  imports: [TodosModule, WechatModule, SchedulerModule, UsersModule],
+  imports: [TodosModule, WechatModule, SchedulerModule, UsersModule, AuthModule],
   controllers: [AppController],
   providers: [AppService],
 })

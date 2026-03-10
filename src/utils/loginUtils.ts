@@ -132,3 +132,11 @@ export function logout(): void {
   Taro.removeStorageSync('userSettings')
   console.log('已退出登录')
 }
+
+/**
+ * 检查是否有手机号
+ */
+export function hasPhone(): boolean {
+  const userSettings = Taro.getStorageSync('userSettings')
+  return !!(userSettings && userSettings.phone)
+}

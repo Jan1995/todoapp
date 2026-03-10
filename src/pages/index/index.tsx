@@ -42,54 +42,92 @@ export default function TodoListPage() {
 
   // 用户登录
   const login = async () => {
+    const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
+
     try {
-      // 获取微信登录code
-      const loginRes = await Taro.login()
-      const code = loginRes.code
+      let user
 
-      if (!code) {
-        throw new Error('获取登录凭证失败')
-      }
+      if (isWeapp) {
+        // 小程序环境：使用 Taro.login 获取 code
+        const loginRes = await Taro.login()
+        const code = loginRes.code
 
-      // 调用后端登录接口
-      const res = await Network.request({
-        url: '/api/users/login',
-        method: 'POST',
-        data: {
-          code,
-          nickname: '用户',
-        },
-      })
+        if (!code) {
+          throw new Error('获取登录凭证失败')
+        }
 
-      if (res.data.code === 200) {
-        const user = res.data.data
-        setUserSettings(user)
-        Taro.setStorageSync('userId', user.id)
-        Taro.setStorageSync('openid', user.openid)
-      }
-    } catch (error) {
-      console.error('登录失败:', error)
-      // 降级处理：使用临时openid
-      try {
-        const tempOpenid = `temp_${Date.now()}`
-        const fallbackRes = await Network.request({
+        // 调用后端登录接口
+        const res = await Network.request({
           url: '/api/users/login',
           method: 'POST',
           data: {
-            openid: tempOpenid,
+            code,
             nickname: '用户',
           },
         })
 
-        if (fallbackRes.data.code === 200) {
-          const user = fallbackRes.data.data
-          setUserSettings(user)
-          Taro.setStorageSync('userId', user.id)
-          Taro.setStorageSync('openid', user.openid)
+        if (res.data.code === 200) {
+          user = res.data.data
+        } else {
+          throw new Error(res.data.msg || '登录失败')
         }
-      } catch (fallbackError) {
-        console.error('降级登录也失败:', fallbackError)
+      } else {
+        // H5 环境：使用降级登录（临时 openid）
+        console.log('H5 环境，使用降级登录')
+        // 检查是否已经有临时 openid
+        const storedOpenid = Taro.getStorageSync('openid')
+        if (storedOpenid) {
+          console.log('发现已存储的 openid:', storedOpenid)
+          // 已有 openid，直接登录
+          const res = await Network.request({
+            url: '/api/users/login',
+            method: 'POST',
+            data: {
+              openid: storedOpenid,
+              nickname: '用户',
+            },
+          })
+          console.log('使用已存储 openid 登录响应:', res.data)
+          if (res.data && res.data.code === 200) {
+            user = res.data.data
+          }
+        } else {
+          console.log('没有已存储的 openid，创建新的')
+          // 没有 openid，创建新的
+          const tempOpenid = `h5_temp_${Date.now()}`
+          console.log('创建临时 openid:', tempOpenid)
+          const res = await Network.request({
+            url: '/api/users/login',
+            method: 'POST',
+            data: {
+              openid: tempOpenid,
+              nickname: 'H5用户',
+            },
+          })
+          console.log('新 openid 登录响应:', res.data)
+          if (res.data && res.data.code === 200) {
+            user = res.data.data
+          }
+        }
       }
+
+      if (user) {
+        setUserSettings(user)
+        Taro.setStorageSync('userId', user.id)
+        Taro.setStorageSync('openid', user.openid)
+        console.log('登录成功:', user)
+        // 登录成功后加载待办列表
+        await loadTodos()
+        await loadUserSettings()
+      } else {
+        throw new Error('登录返回数据异常')
+      }
+    } catch (error) {
+      console.error('登录失败:', error)
+      Taro.showToast({
+        title: '登录失败，请刷新重试',
+        icon: 'none'
+      })
     }
   }
 
@@ -97,8 +135,12 @@ export default function TodoListPage() {
   const loadUserSettings = async () => {
     try {
       const openid = Taro.getStorageSync('openid')
-      if (!openid) return
+      if (!openid) {
+        console.log('没有 openid，跳过加载用户设置')
+        return
+      }
 
+      console.log('加载用户设置，openid:', openid)
       const res = await Network.request({
         url: '/api/users/settings',
         method: 'GET',
@@ -107,11 +149,13 @@ export default function TodoListPage() {
         },
       })
 
+      console.log('用户设置响应:', res.data)
       if (res.data.code === 200) {
         setUserSettings(res.data.data)
       }
     } catch (error) {
       console.error('加载用户设置失败:', error)
+      // 用户设置加载失败不影响主要功能
     }
   }
 
@@ -173,6 +217,8 @@ export default function TodoListPage() {
     setLoading(true)
     try {
       const storageUserId = Taro.getStorageSync('userId')
+      console.log('加载待办列表，userId:', storageUserId)
+
       const res = await Network.request({
         url: '/api/todos',
         method: 'GET',
@@ -188,6 +234,10 @@ export default function TodoListPage() {
         title: '加载失败',
         icon: 'none'
       })
+      // 如果加载失败，清除本地存储并重新登录
+      Taro.removeStorageSync('userId')
+      Taro.removeStorageSync('openid')
+      await login()
     } finally {
       setLoading(false)
     }
@@ -199,9 +249,11 @@ export default function TodoListPage() {
     const storedOpenid = Taro.getStorageSync('openid')
 
     if (storedUserId && storedOpenid) {
+      // 本地已有用户信息，直接加载待办列表
       loadTodos()
       loadUserSettings()
     } else {
+      // 没有用户信息，执行登录
       login()
     }
   })

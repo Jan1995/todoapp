@@ -1,11 +1,19 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from '@/app.controller';
 import { AppService } from '@/app.service';
 import { TodosModule } from '@/todos/todos.module';
 import { AuthModule } from '@/auth/auth.module';
 
 @Module({
-  imports: [AuthModule, TodosModule],
+  imports: [
+    ConfigModule.forRoot({
+      envFilePath: '../.env.local',
+      isGlobal: true,
+    }),
+    AuthModule,
+    TodosModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -73,14 +73,19 @@ export default function TodoListPage() {
   const handleAuthConfirm = async (avatarUrl: string, nickname: string) => {
     setLoggingIn(true)
     try {
-      console.log('用户授权:', { avatarUrl, nickname })
+      console.log('=== 用户授权开始 ===')
+      console.log('用户信息:', { avatarUrl, nickname })
 
       // 调用登录函数（会自动使用 Taro.login 获取 code）
+      console.log('调用登录函数...')
       const user = await login()
+
+      console.log('登录成功，更新昵称...')
 
       // 更新昵称
       if (nickname) {
         const openid = Taro.getStorageSync('openid')
+        console.log('更新用户昵称:', nickname)
         await Network.request({
           url: '/api/users/settings',
           method: 'PUT',
@@ -105,14 +110,34 @@ export default function TodoListPage() {
         icon: 'success'
       })
 
+      console.log('加载待办列表...')
       // 加载待办列表
       await loadTodos()
       await loadUserSettings()
-    } catch (error) {
-      console.error('授权失败:', error)
+
+      console.log('=== 用户授权完成 ===')
+    } catch (error: any) {
+      console.error('=== 用户授权失败 ===')
+      console.error('错误信息:', error.message)
+      console.error('完整错误:', error)
+
+      // 显示更详细的错误信息
+      let errorMsg = '授权失败，请重试'
+
+      if (error.message) {
+        if (error.message.includes('AppID') || error.message.includes('AppSecret')) {
+          errorMsg = '环境配置错误，请联系管理员'
+        } else if (error.message.includes('code')) {
+          errorMsg = '获取登录凭证失败，请重试'
+        } else {
+          errorMsg = error.message
+        }
+      }
+
       Taro.showToast({
-        title: '授权失败，请重试',
-        icon: 'none'
+        title: errorMsg,
+        icon: 'none',
+        duration: 3000
       })
     } finally {
       setLoggingIn(false)

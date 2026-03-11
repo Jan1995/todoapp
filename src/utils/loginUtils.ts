@@ -18,19 +18,27 @@ export interface UserSettings {
 export async function login(): Promise<UserSettings> {
   const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
 
+  console.log('=== 开始登录流程 ===')
+  console.log('环境类型:', isWeapp ? '微信小程序' : 'H5')
+
   try {
     let user
 
     if (isWeapp) {
       // 小程序环境：使用 Taro.login 获取 code
+      console.log('调用 Taro.login() 获取 code...')
       const loginRes = await Taro.login()
       const code = loginRes.code
 
+      console.log('获取到 code:', code ? '成功' : '失败')
+      console.log('Code 值:', code ? code.substring(0, 10) + '...' : 'null')
+
       if (!code) {
-        throw new Error('获取登录凭证失败')
+        throw new Error('获取登录凭证失败，请检查微信开发者工具设置')
       }
 
       // 调用后端登录接口
+      console.log('调用后端登录接口...')
       const res = await Network.request({
         url: '/api/users/login',
         method: 'POST',
@@ -39,6 +47,8 @@ export async function login(): Promise<UserSettings> {
           nickname: '用户',
         },
       })
+
+      console.log('后端响应:', res.data)
 
       if (res.data.code === 200) {
         user = res.data.data
@@ -90,12 +100,15 @@ export async function login(): Promise<UserSettings> {
       Taro.setStorageSync('userId', user.id)
       Taro.setStorageSync('openid', user.openid)
       console.log('登录成功:', user)
+      console.log('=== 登录流程完成 ===')
       return user
     } else {
       throw new Error('登录返回数据异常')
     }
-  } catch (error) {
-    console.error('登录失败:', error)
+  } catch (error: any) {
+    console.error('=== 登录失败 ===')
+    console.error('错误信息:', error.message)
+    console.error('完整错误:', error)
     throw error
   }
 }

@@ -15,24 +15,50 @@ export class UsersService {
     unionid?: string;
   }> {
     try {
+      console.log('开始调用微信 code2session 接口');
+      console.log('AppID:', this.appId);
+      console.log('AppSecret:', this.appSecret ? '***' : '未配置');
+      console.log('Code:', code ? '***' : '未提供');
+
+      if (!this.appId || !this.appSecret) {
+        throw new Error('WECHAT_APPID 或 WECHAT_APPSECRET 未配置');
+      }
+
+      if (!code) {
+        throw new Error('未提供登录凭证 code');
+      }
+
       const response = await axios.get(
         `https://api.weixin.qq.com/sns/jscode2session?appid=${this.appId}&secret=${this.appSecret}&js_code=${code}&grant_type=authorization_code`
       );
 
+      console.log('微信接口响应:', response.data);
+
       const { openid, session_key, unionid, errcode, errmsg } = response.data;
 
       if (errcode && errcode !== 0) {
+        console.error('微信接口返回错误:', errcode, errmsg);
         throw new Error(`微信登录失败: ${errmsg} (${errcode})`);
       }
 
       if (!openid) {
+        console.error('微信接口未返回 openid');
         throw new Error('获取openid失败');
       }
 
+      console.log('获取 openid 成功:', openid);
       return { openid, session_key, unionid };
-    } catch (error) {
-      console.error('微信登录异常:', error);
-      throw new Error('微信登录失败');
+    } catch (error: any) {
+      console.error('微信登录异常:', error.message);
+      console.error('完整错误:', error);
+
+      // 如果是 axios 错误，打印更详细的信息
+      if (error.response) {
+        console.error('HTTP 状态:', error.response.status);
+        console.error('响应数据:', error.response.data);
+      }
+
+      throw new Error(`微信登录失败: ${error.message}`);
     }
   }
 

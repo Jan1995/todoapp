@@ -1,8 +1,11 @@
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { TodosService } from './todos.service';
 import { NLPService } from './nlp.service';
+import { AuthGuard } from '@/auth/auth.guard';
+import { CurrentUser } from '@/auth/user.decorator';
 
 @Controller('todos')
+@UseGuards(AuthGuard)
 export class TodosController {
   constructor(
     private readonly todosService: TodosService,
@@ -10,9 +13,9 @@ export class TodosController {
   ) {}
 
   @Get()
-  async findAll() {
+  async findAll(@CurrentUser() userId: string) {
     try {
-      const data = await this.todosService.findAll();
+      const data = await this.todosService.findAll(userId);
       return {
         code: 200,
         msg: 'success',
@@ -28,9 +31,9 @@ export class TodosController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string, @CurrentUser() userId: string) {
     try {
-      const data = await this.todosService.findOne(id);
+      const data = await this.todosService.findOne(id, userId);
       if (!data) {
         return {
           code: 404,
@@ -53,9 +56,13 @@ export class TodosController {
   }
 
   @Post()
-  async create(@Body() body: any) {
+  async create(@Body() body: any, @CurrentUser() userId: string) {
     try {
-      const data = await this.todosService.create(body);
+      const todoData = {
+        ...body,
+        userId,
+      };
+      const data = await this.todosService.create(todoData);
       return {
         code: 200,
         msg: 'success',
@@ -71,9 +78,9 @@ export class TodosController {
   }
 
   @Put(':id')
-  async update(@Param('id') id: string, @Body() body: any) {
+  async update(@Param('id') id: string, @Body() body: any, @CurrentUser() userId: string) {
     try {
-      const data = await this.todosService.update(id, body);
+      const data = await this.todosService.update(id, body, userId);
       return {
         code: 200,
         msg: 'success',
@@ -89,9 +96,9 @@ export class TodosController {
   }
 
   @Delete(':id')
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id') id: string, @CurrentUser() userId: string) {
     try {
-      await this.todosService.remove(id);
+      await this.todosService.remove(id, userId);
       return {
         code: 200,
         msg: 'success',

@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { AppController } from '@/app.controller';
 import { AppService } from '@/app.service';
 import { TodosModule } from '@/todos/todos.module';
+import { AuthModule } from '@/auth/auth.module';
 
 @Module({
-  imports: [TodosModule],
+  imports: [AuthModule, TodosModule],
   controllers: [AppController],
   providers: [AppService],
 })

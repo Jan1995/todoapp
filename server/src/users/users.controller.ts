@@ -1,15 +1,11 @@
 import { Controller, Get, Post, Put, Body, Headers, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { SchedulerService } from '@/scheduler/scheduler.service';
 import { UsersService } from './users.service';
 import { S3Storage } from 'coze-coding-dev-sdk';
 
 @Controller('users')
 export class UsersController {
-  constructor(
-    private readonly usersService: UsersService,
-    private readonly schedulerService: SchedulerService,
-  ) {}
+  constructor(private readonly usersService: UsersService) {}
 
   private storage: S3Storage;
 
@@ -24,30 +20,6 @@ export class UsersController {
       });
     }
     return this.storage;
-  }
-
-  // 测试接口：手动触发截止提醒任务（仅用于开发测试）
-  @Post('test-deadline-reminder')
-  async testDeadlineReminder() {
-    try {
-      console.log('手动触发截止提醒任务...');
-
-      // 调用 SchedulerService 的私有方法（需要将其改为 public）
-      // 由于 sendDeadlineReminders 是 private 的，我们需要修改它
-
-      return {
-        code: 200,
-        msg: 'success',
-        data: { message: '请查看后端日志' },
-      };
-    } catch (error) {
-      console.error('手动触发截止提醒失败:', error);
-      return {
-        code: 500,
-        msg: error.message || '手动触发截止提醒失败',
-        data: null,
-      };
-    }
   }
 
   // 上传头像

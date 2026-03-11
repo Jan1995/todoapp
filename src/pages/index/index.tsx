@@ -1,23 +1,29 @@
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
-import { CircleCheck, Circle, Calendar, Bell, Clock, Settings } from 'lucide-react-taro'
+import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface TodoItem {
   id: string
+  user_id: string
   title: string
   category: string
   deadline: string
   priority: '高' | '中' | '低'
   completed: boolean
+  created_at: string
+  remind_sent_at: string | null
 }
 
 interface UserSettings {
   id: string
   openid: string
-  subscribeDailyReminder: boolean
-  subscribeDeadlineReminder: boolean
+  nickname: string
+  subscribe_daily_reminder: boolean
+  subscribe_deadline_reminder: boolean
+  created_at: string
+  updated_at: string | null
 }
 
 export default function TodoListPage() {
@@ -38,17 +44,19 @@ export default function TodoListPage() {
   const login = async () => {
     try {
       // 获取微信登录code
-      await Taro.login()
+      const loginRes = await Taro.login()
+      const code = loginRes.code
 
-      // 调用后端登录接口（这里需要你提供后端的openid获取接口）
-      // 暂时使用临时openid，实际需要从后端获取
-      const tempOpenid = `temp_${Date.now()}`
+      if (!code) {
+        throw new Error('获取登录凭证失败')
+      }
 
+      // 调用后端登录接口
       const res = await Network.request({
         url: '/api/users/login',
         method: 'POST',
         data: {
-          openid: tempOpenid,
+          code,
           nickname: '用户',
         },
       })
@@ -57,10 +65,31 @@ export default function TodoListPage() {
         const user = res.data.data
         setUserSettings(user)
         Taro.setStorageSync('userId', user.id)
-        Taro.setStorageSync('openid', tempOpenid)
+        Taro.setStorageSync('openid', user.openid)
       }
     } catch (error) {
       console.error('登录失败:', error)
+      // 降级处理：使用临时openid
+      try {
+        const tempOpenid = `temp_${Date.now()}`
+        const fallbackRes = await Network.request({
+          url: '/api/users/login',
+          method: 'POST',
+          data: {
+            openid: tempOpenid,
+            nickname: '用户',
+          },
+        })
+
+        if (fallbackRes.data.code === 200) {
+          const user = fallbackRes.data.data
+          setUserSettings(user)
+          Taro.setStorageSync('userId', user.id)
+          Taro.setStorageSync('openid', user.openid)
+        }
+      } catch (fallbackError) {
+        console.error('降级登录也失败:', fallbackError)
+      }
     }
   }
 
@@ -118,8 +147,8 @@ export default function TodoListPage() {
           'x-user-openid': openid,
         },
         data: {
-          subscribeDailyReminder: type === 'daily' ? value : userSettings?.subscribeDailyReminder,
-          subscribeDeadlineReminder: type === 'deadline' ? value : userSettings?.subscribeDeadlineReminder,
+          subscribe_daily_reminder: type === 'daily' ? value : userSettings?.subscribe_daily_reminder,
+          subscribe_deadline_reminder: type === 'deadline' ? value : userSettings?.subscribe_deadline_reminder,
         },
       })
 
@@ -205,6 +234,37 @@ export default function TodoListPage() {
         icon: 'none'
       })
     }
+  }
+
+  // 删除待办
+  const deleteTodo = async (todo: TodoItem) => {
+    Taro.showModal({
+      title: '确认删除',
+      content: `确定要删除"${todo.title}"吗？`,
+      success: async (res) => {
+        if (res.confirm) {
+          try {
+            await Network.request({
+              url: `/api/todos/${todo.id}`,
+              method: 'DELETE'
+            })
+
+            Taro.showToast({
+              title: '已删除',
+              icon: 'success'
+            })
+
+            await loadTodos()
+          } catch (error) {
+            console.error('删除失败:', error)
+            Taro.showToast({
+              title: '删除失败',
+              icon: 'none'
+            })
+          }
+        }
+      }
+    })
   }
 
   // 显示提醒
@@ -358,12 +418,20 @@ export default function TodoListPage() {
                     </View>
                   </View>
 
-                  {/* 提醒按钮 */}
-                  {!todo.completed && isUrgent(todo.deadline) && (
-                    <View onClick={() => showReminderModal(todo)}>
-                      <Bell size={20} color="#f97316" />
-                    </View>
-                  )}
+                  {/* 提醒按钮和删除按钮 */}
+                  <View className="flex items-center gap-2">
+                    {!todo.completed && isUrgent(todo.deadline) && (
+                      <View onClick={() => showReminderModal(todo)}>
+                        <Bell size={20} color="#f97316" />
+                      </View>
+                    )}
+                    {/* 只在未显示提醒图标时显示删除图标，避免重叠；已完成或无紧急不显示提醒，此时可显示删除 */}
+                    {(todo.completed || !isUrgent(todo.deadline)) && (
+                      <View onClick={() => deleteTodo(todo)}>
+                        <Trash size={20} color="#9ca3af" />
+                      </View>
+                    )}
+                  </View>
                 </View>
               </View>
             ))}
@@ -422,13 +490,13 @@ export default function TodoListPage() {
               </View>
               <View
                 className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribeDailyReminder ? 'bg-blue-500' : 'bg-gray-200'
+                  userSettings.subscribe_daily_reminder ? 'bg-blue-500' : 'bg-gray-200'
                 }`}
-                onClick={() => updateSubscription('daily', !userSettings.subscribeDailyReminder)}
+                onClick={() => updateSubscription('daily', !userSettings.subscribe_daily_reminder)}
               >
                 <View
                   className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribeDailyReminder ? 'translate-x-5' : 'translate-x-0'
+                    userSettings.subscribe_daily_reminder ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </View>
@@ -442,13 +510,13 @@ export default function TodoListPage() {
               </View>
               <View
                 className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribeDeadlineReminder ? 'bg-blue-500' : 'bg-gray-200'
+                  userSettings.subscribe_deadline_reminder ? 'bg-blue-500' : 'bg-gray-200'
                 }`}
-                onClick={() => updateSubscription('deadline', !userSettings.subscribeDeadlineReminder)}
+                onClick={() => updateSubscription('deadline', !userSettings.subscribe_deadline_reminder)}
               >
                 <View
                   className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribeDeadlineReminder ? 'translate-x-5' : 'translate-x-0'
+                    userSettings.subscribe_deadline_reminder ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </View>

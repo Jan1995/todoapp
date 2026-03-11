@@ -78,4 +78,4 @@ export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type UpdateTodo = z.infer<typeof updateTodoSchema>;
 export type UserSettings = typeof userSettings.$inferSelect;
-export type InsertUserSettings = z.infer<typeof userSettings>.$inferInsert;
+export type InsertUserSettings = typeof userSettings.$inferInsert;

@@ -1,44 +1,235 @@
-import { View, Text } from '@tarojs/components'
+import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
-import { CircleCheck, Circle, Calendar, Plus } from 'lucide-react-taro'
-import { requestWithAuth } from '@/network-with-auth'
-import { useUserStore } from '@/stores/user'
+import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw } from 'lucide-react-taro'
+import { Network } from '@/network'
+import { login, type UserSettings } from '@/utils/loginUtils'
+import AuthModal from '@/components/AuthModal'
 
 interface TodoItem {
   id: string
+  user_id: string
   title: string
   category: string
   deadline: string
   priority: '高' | '中' | '低'
   completed: boolean
+  created_at: string
+  remind_sent_at: string | null
 }
 
 export default function TodoListPage() {
   const [todos, setTodos] = useState<TodoItem[]>([])
   const [loading, setLoading] = useState(false)
-  const user = useUserStore((state) => state.user)
+  const [refreshing, setRefreshing] = useState(false)
+  const [showReminder, setShowReminder] = useState(false)
+  const [currentReminderTodo, setCurrentReminderTodo] = useState<TodoItem | null>(null)
+  const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [loggingIn, setLoggingIn] = useState(false)
 
+  // 获取今日日期
   // 获取今日日期
   const today = new Date()
   const todayStr = `${today.getMonth() + 1}月${today.getDate()}日`
   const weekDays = ['日', '一', '二', '三', '四', '五', '六']
   const weekStr = `星期${weekDays[today.getDay()]}`
 
+  // 刷新数据 / 重新登录
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      const openid = Taro.getStorageSync('openid')
+      const userId = Taro.getStorageSync('userId')
+
+      if (openid && userId) {
+        // 已登录，只刷新数据
+        console.log('刷新数据')
+        await loadTodos()
+        await loadUserSettings()
+        Taro.showToast({
+          title: '刷新成功',
+          icon: 'success',
+          duration: 1000
+        })
+      } else {
+        // 未登录，显示授权弹窗
+        console.log('未登录，显示授权弹窗')
+        setShowAuthModal(true)
+      }
+    } catch (error) {
+      console.error('刷新失败:', error)
+      Taro.showToast({
+        title: '刷新失败',
+        icon: 'none'
+      })
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  // 授权确认
+  const handleAuthConfirm = async (avatarUrl: string, nickname: string) => {
+    setLoggingIn(true)
+    try {
+      console.log('用户授权:', { avatarUrl, nickname })
+
+      // 调用登录函数（会自动使用 Taro.login 获取 code）
+      const user = await login()
+
+      // 更新昵称
+      if (nickname) {
+        const openid = Taro.getStorageSync('openid')
+        await Network.request({
+          url: '/api/users/settings',
+          method: 'PUT',
+          header: {
+            'x-user-openid': openid,
+          },
+          data: {
+            nickname,
+          },
+        })
+        user.nickname = nickname
+      }
+
+      // 保存授权状态
+      Taro.setStorageSync('hasAuthorized', true)
+
+      setUserSettings(user)
+      setShowAuthModal(false)
+
+      Taro.showToast({
+        title: '授权成功',
+        icon: 'success'
+      })
+
+      // 加载待办列表
+      await loadTodos()
+      await loadUserSettings()
+    } catch (error) {
+      console.error('授权失败:', error)
+      Taro.showToast({
+        title: '授权失败，请重试',
+        icon: 'none'
+      })
+    } finally {
+      setLoggingIn(false)
+    }
+  }
+
+  // 授权取消
+  const handleAuthCancel = () => {
+    setShowAuthModal(false)
+    Taro.showToast({
+      title: '需要授权才能使用',
+      icon: 'none'
+    })
+  }
+
+  // 加载用户设置
+  const loadUserSettings = async () => {
+    try {
+      const openid = Taro.getStorageSync('openid')
+      if (!openid) {
+        console.log('没有 openid，跳过加载用户设置')
+        return
+      }
+
+      console.log('加载用户设置，openid:', openid)
+      const res = await Network.request({
+        url: '/api/users/settings',
+        method: 'GET',
+        header: {
+          'x-user-openid': openid,
+        },
+      })
+
+      console.log('用户设置响应:', res.data)
+      if (res.data.code === 200) {
+        setUserSettings(res.data.data)
+      }
+    } catch (error) {
+      console.error('加载用户设置失败:', error)
+      // 用户设置加载失败不影响主要功能
+    }
+  }
+
+  // 更新订阅设置
+  const updateSubscription = async (type: 'daily' | 'deadline', value: boolean) => {
+    try {
+      const openid = Taro.getStorageSync('openid')
+
+      // 先调用订阅消息授权（仅在小程序环境且开启订阅时）
+      if (value && Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
+        try {
+          // 注意：模板 ID 需要在微信公众平台申请，并替换为实际的模板 ID
+          const tmplIds = ['1Rj8orQJcv7B_bqsn6Jk1yyjnk3j6EhXzccwvkXypQo'] // 替换为你的模板 ID
+            .filter(Boolean)
+
+          if (tmplIds.length > 0) {
+            await Taro.requestSubscribeMessage({
+              tmplIds,
+            } as any)
+          }
+        } catch (error) {
+          console.error('订阅授权失败:', error)
+          // 授权失败不阻止更新设置，可能用户选择了"保持不再询问"
+          Taro.showToast({
+            title: '授权失败，但设置已更新',
+            icon: 'none',
+            duration: 2000
+          })
+        }
+      }
+
+      // 更新设置
+      const res = await Network.request({
+        url: '/api/users/settings',
+        method: 'PUT',
+        header: {
+          'x-user-openid': openid,
+        },
+        data: {
+          subscribe_daily_reminder: type === 'daily' ? value : userSettings?.subscribe_daily_reminder,
+          subscribe_deadline_reminder: type === 'deadline' ? value : userSettings?.subscribe_deadline_reminder,
+        },
+      })
+
+      console.log('更新订阅设置响应:', res.data)
+
+      if (res.data.code === 200) {
+        setUserSettings(res.data.data)
+        Taro.showToast({
+          title: '设置成功',
+          icon: 'success',
+        })
+      } else {
+        throw new Error(res.data.msg || '更新失败')
+      }
+    } catch (error) {
+      console.error('更新订阅设置失败:', error)
+      Taro.showToast({
+        title: '设置失败',
+        icon: 'none',
+      })
+    }
+  }
+
   // 加载待办列表
   const loadTodos = async () => {
-    if (!user) {
-      Taro.redirectTo({
-        url: '/pages/login/index'
-      })
-      return
-    }
-
     setLoading(true)
     try {
-      const res = await requestWithAuth({
+      const storageUserId = Taro.getStorageSync('userId')
+      console.log('加载待办列表，userId:', storageUserId)
+
+      const res = await Network.request({
         url: '/api/todos',
-        method: 'GET'
+        method: 'GET',
+        header: {
+          'x-user-id': storageUserId,
+        },
       })
       console.log('待办列表响应:', res.data)
       setTodos(res.data.data || [])
@@ -48,13 +239,35 @@ export default function TodoListPage() {
         title: '加载失败',
         icon: 'none'
       })
+      // 如果加载失败，清除本地存储并重新登录
+      Taro.removeStorageSync('userId')
+      Taro.removeStorageSync('openid')
+      await login()
     } finally {
       setLoading(false)
     }
   }
 
   useLoad(() => {
-    loadTodos()
+    console.log('页面加载，检查登录状态')
+
+    // 先检查本地是否有用户信息
+    const storedUserId = Taro.getStorageSync('userId')
+    const storedOpenid = Taro.getStorageSync('openid')
+    const hasAuthorized = Taro.getStorageSync('hasAuthorized')
+
+    console.log('本地存储状态:', { storedUserId, storedOpenid, hasAuthorized })
+
+    if (storedUserId && storedOpenid) {
+      // 本地已有用户信息，直接加载待办列表
+      console.log('已登录，加载数据')
+      loadTodos()
+      loadUserSettings()
+    } else {
+      // 没有用户信息，显示授权弹窗
+      console.log('未登录，显示授权弹窗')
+      setShowAuthModal(true)
+    }
   })
 
   // 下拉刷新
@@ -63,23 +276,10 @@ export default function TodoListPage() {
     Taro.stopPullDownRefresh()
   })
 
-  // 检查登录状态
-  const checkLogin = () => {
-    if (!user) {
-      Taro.redirectTo({
-        url: '/pages/login/index'
-      })
-      return false
-    }
-    return true
-  }
-
   // 切换完成状态
   const toggleComplete = async (todo: TodoItem) => {
-    if (!checkLogin()) return
-
     try {
-      await requestWithAuth({
+      await Network.request({
         url: `/api/todos/${todo.id}`,
         method: 'PUT',
         data: { completed: !todo.completed }
@@ -100,12 +300,53 @@ export default function TodoListPage() {
     }
   }
 
-  // 跳转到添加页面
-  const navigateToAdd = () => {
-    if (!checkLogin()) return
-    Taro.navigateTo({
-      url: '/pages/add/index'
+  // 删除待办
+  const deleteTodo = async (todo: TodoItem) => {
+    Taro.showModal({
+      title: '确认删除',
+      content: `确定要删除"${todo.title}"吗？`,
+      success: async (res) => {
+        if (res.confirm) {
+          try {
+            await Network.request({
+              url: `/api/todos/${todo.id}`,
+              method: 'DELETE'
+            })
+
+            Taro.showToast({
+              title: '已删除',
+              icon: 'success'
+            })
+
+            await loadTodos()
+          } catch (error) {
+            console.error('删除失败:', error)
+            Taro.showToast({
+              title: '删除失败',
+              icon: 'none'
+            })
+          }
+        }
+      }
     })
+  }
+
+  // 显示提醒
+  const showReminderModal = (todo: TodoItem) => {
+    setCurrentReminderTodo(todo)
+    setShowReminder(true)
+  }
+
+  // 提醒弹窗操作
+  const handleReminderAction = async (action: 'complete' | 'later') => {
+    if (!currentReminderTodo) return
+
+    if (action === 'complete') {
+      await toggleComplete(currentReminderTodo)
+    }
+
+    setShowReminder(false)
+    setCurrentReminderTodo(null)
   }
 
   // 获取优先级颜色
@@ -150,19 +391,30 @@ export default function TodoListPage() {
   return (
     <View className="flex flex-col h-full bg-gray-50">
       {/* 顶部标题栏 */}
-      <View className="bg-white px-4 py-6 shadow-sm relative">
-        <Text className="block text-2xl font-bold text-gray-900 mb-1">待办清单</Text>
-        <View className="flex items-center gap-2">
-          <Calendar size={16} color="#6b7280" />
-          <Text className="text-sm text-gray-500">{todayStr} {weekStr}</Text>
+      <View className="bg-white px-4 py-6 shadow-sm flex items-center justify-between">
+        <View>
+          <Text className="block text-2xl font-bold text-gray-900 mb-1">待办清单</Text>
+          <View className="flex items-center gap-2">
+            <Calendar size={16} color="#6b7280" />
+            <Text className="text-sm text-gray-500">{todayStr} {weekStr}</Text>
+          </View>
         </View>
-
-        {/* 右上角添加按钮 */}
-        <View
-          className="absolute top-6 right-4 w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center active:scale-95 transition-transform"
-          onClick={navigateToAdd}
-        >
-          <Plus size={24} color="#ffffff" />
+        <View className="flex items-center gap-3">
+          {/* 刷新/重新登录按钮 */}
+          <View
+            className={refreshing ? 'opacity-50' : ''}
+            onClick={() => !refreshing && handleRefresh()}
+          >
+            <RefreshCw
+              size={24}
+              color="#6b7280"
+              className={refreshing ? 'animate-spin' : ''}
+            />
+          </View>
+          {/* 设置按钮 */}
+          <View onClick={() => setShowSettings(true)}>
+            <Settings size={24} color="#6b7280" />
+          </View>
         </View>
       </View>
 
@@ -178,7 +430,7 @@ export default function TodoListPage() {
               <CircleCheck size={32} color="#9ca3af" />
             </View>
             <Text className="block text-gray-500 text-sm mb-2">暂无待办事项</Text>
-            <Text className="block text-gray-400 text-xs">点击右上角 + 按钮添加</Text>
+            <Text className="block text-gray-400 text-xs">点击底部&ldquo;添加&rdquo;按钮开始记录</Text>
           </View>
         ) : (
           <View className="flex flex-col gap-3">
@@ -216,26 +468,47 @@ export default function TodoListPage() {
 
                     {/* 标签和信息 */}
                     <View className="flex flex-wrap items-center gap-2">
-                      {/* 优先级标签 */}
-                      <View className={`px-2 py-1 rounded text-xs ${getPriorityColor(todo.priority)}`}>
-                        <Text className="text-xs">{todo.priority}</Text>
+                      {/* 分类标签 */}
+                      <View className="bg-blue-50 text-blue-500 rounded px-2 py-0.5 text-xs">
+                        <Text className="block">{todo.category}</Text>
                       </View>
 
-                      {/* 分类标签 */}
-                      <View className="bg-gray-100 px-2 py-1 rounded">
-                        <Text className="text-xs text-gray-600">{todo.category}</Text>
+                      {/* 优先级标签 */}
+                      <View className={`${getPriorityColor(todo.priority)} rounded px-2 py-0.5 text-xs`}>
+                        <Text className="block">{todo.priority}优先级</Text>
                       </View>
 
                       {/* 截止时间 */}
-                      <View className="flex items-center gap-1">
-                        {isOverdue(todo.deadline) && !todo.completed ? (
-                          <Text className="text-xs text-red-500">已逾期</Text>
-                        ) : isUrgent(todo.deadline) && !todo.completed ? (
-                          <Text className="text-xs text-orange-500">即将到期</Text>
-                        ) : null}
-                        <Text className="text-xs text-gray-500">{formatDeadline(todo.deadline)}</Text>
+                      <View
+                        className={`flex items-center gap-1 text-xs ${
+                          isOverdue(todo.deadline) && !todo.completed
+                            ? 'text-red-500'
+                            : isUrgent(todo.deadline) && !todo.completed
+                            ? 'text-orange-500'
+                            : 'text-gray-400'
+                        }`}
+                      >
+                        {(isOverdue(todo.deadline) || isUrgent(todo.deadline)) && !todo.completed && (
+                          <Clock size={12} />
+                        )}
+                        <Text>{formatDeadline(todo.deadline)}</Text>
                       </View>
                     </View>
+                  </View>
+
+                  {/* 提醒按钮和删除按钮 */}
+                  <View className="flex items-center gap-2">
+                    {!todo.completed && isUrgent(todo.deadline) && (
+                      <View onClick={() => showReminderModal(todo)}>
+                        <Bell size={20} color="#f97316" />
+                      </View>
+                    )}
+                    {/* 只在未显示提醒图标时显示删除图标，避免重叠；已完成或无紧急不显示提醒，此时可显示删除 */}
+                    {(todo.completed || !isUrgent(todo.deadline)) && (
+                      <View onClick={() => deleteTodo(todo)}>
+                        <Trash size={20} color="#9ca3af" />
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
@@ -243,6 +516,113 @@ export default function TodoListPage() {
           </View>
         )}
       </View>
+
+      {/* 提醒弹窗 */}
+      {showReminder && currentReminderTodo && (
+        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <View className="bg-white rounded-2xl shadow-lg p-6 mx-4 w-full max-w-sm">
+            <View className="flex items-center gap-2 mb-3">
+              <Bell size={24} color="#f97316" />
+              <Text className="text-lg font-semibold text-gray-900">提醒</Text>
+            </View>
+            <Text className="block text-sm text-gray-500 mb-2">
+              待办事项即将到期
+            </Text>
+            <Text className="block text-base font-medium text-gray-900 mb-6">
+              {currentReminderTodo.title}
+            </Text>
+            <View className="flex gap-3">
+              <Button
+                className="flex-1 bg-white text-gray-900 border border-gray-200 rounded-xl py-3"
+                onClick={() => handleReminderAction('later')}
+              >
+                稍后提醒
+              </Button>
+              <Button
+                className="flex-1 bg-blue-500 text-white rounded-xl py-3"
+                onClick={() => handleReminderAction('complete')}
+              >
+                标记完成
+              </Button>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* 订阅设置弹窗 */}
+      {showSettings && userSettings && (
+        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <View className="bg-white rounded-2xl shadow-lg p-6 mx-4 w-full max-w-sm">
+            <View className="flex items-center justify-between mb-4">
+              <Text className="text-lg font-semibold text-gray-900">消息订阅</Text>
+              <View onClick={() => setShowSettings(false)}>
+                <Text className="text-gray-400 text-2xl">×</Text>
+              </View>
+            </View>
+
+            {/* 每日提醒 */}
+            <View className="flex items-center justify-between py-4 border-b border-gray-100">
+              <View>
+                <Text className="text-base font-medium text-gray-900">每日提醒</Text>
+                <Text className="text-xs text-gray-500">每天早上8点推送当日待办</Text>
+              </View>
+              <View
+                className={`w-12 h-7 rounded-full p-1 transition-colors ${
+                  userSettings.subscribe_daily_reminder ? 'bg-blue-500' : 'bg-gray-200'
+                }`}
+                onClick={() => updateSubscription('daily', !userSettings.subscribe_daily_reminder)}
+              >
+                <View
+                  className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                    userSettings.subscribe_daily_reminder ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </View>
+            </View>
+
+            {/* 截止提醒 */}
+            <View className="flex items-center justify-between py-4">
+              <View>
+                <Text className="text-base font-medium text-gray-900">截止提醒</Text>
+                <Text className="text-xs text-gray-500">截止前2小时推送提醒</Text>
+              </View>
+              <View
+                className={`w-12 h-7 rounded-full p-1 transition-colors ${
+                  userSettings.subscribe_deadline_reminder ? 'bg-blue-500' : 'bg-gray-200'
+                }`}
+                onClick={() => updateSubscription('deadline', !userSettings.subscribe_deadline_reminder)}
+              >
+                <View
+                  className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                    userSettings.subscribe_deadline_reminder ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </View>
+            </View>
+
+            <View className="mt-4 p-3 bg-blue-50 rounded-lg">
+              <Text className="text-xs text-blue-600">提示：关闭订阅后将不再收到提醒通知</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* 授权弹窗 */}
+      <AuthModal
+        visible={showAuthModal}
+        onConfirm={handleAuthConfirm}
+        onCancel={handleAuthCancel}
+      />
+
+      {/* 登录中遮罩 */}
+      {loggingIn && (
+        <View className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <View className="bg-white rounded-2xl p-6 mx-4 w-full max-w-sm text-center">
+            <Text className="text-base font-medium text-gray-900 mb-2">登录中...</Text>
+            <Text className="text-sm text-gray-500">正在获取授权信息</Text>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

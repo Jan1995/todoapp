@@ -1,9 +1,8 @@
 import { View, Text, Button, Picker, Textarea, Input } from '@tarojs/components'
 import { useState } from 'react'
 import Taro, { useLoad } from '@tarojs/taro'
-import { requestWithAuth } from '@/network-with-auth'
-import { useUserStore } from '@/stores/user'
-import { Wand } from 'lucide-react-taro'
+import { Network } from '@/network'
+import { Wand, Plus } from 'lucide-react-taro'
 
 const CATEGORIES = ['生活', '工作', '学习', '休闲', '社交']
 const PRIORITIES = ['高', '中', '低']
@@ -12,29 +11,27 @@ export default function AddPage() {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('工作')
   const [priority, setPriority] = useState('中')
-  const [deadline, setDeadline] = useState('')
+  const [deadlineDate, setDeadlineDate] = useState('')
+  const [deadlineTime, setDeadlineTime] = useState('18:00')
   const [naturalLanguageInput, setNaturalLanguageInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [mode, setMode] = useState<'form' | 'natural'>('form')
-  const user = useUserStore((state) => state.user)
 
   useLoad(() => {
-    // 检查登录状态
-    if (!user) {
-      Taro.redirectTo({
-        url: '/pages/login/index'
-      })
-      return
-    }
-
-    // 设置默认截止时间为明天
+    // 设置默认截止时间为明天下午6点
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     const year = tomorrow.getFullYear()
     const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
     const day = String(tomorrow.getDate()).padStart(2, '0')
-    setDeadline(`${year}-${month}-${day}`)
+    setDeadlineDate(`${year}-${month}-${day}`)
   })
+
+  // 获取完整的截止时间字符串
+  const getDeadlineString = () => {
+    if (!deadlineDate) return ''
+    return `${deadlineDate}T${deadlineTime}:00`
+  }
 
   // 提交表单
   const handleSubmit = async () => {
@@ -46,7 +43,7 @@ export default function AddPage() {
       return
     }
 
-    if (!deadline) {
+    if (!deadlineDate) {
       Taro.showToast({
         title: '请选择截止时间',
         icon: 'none'
@@ -57,37 +54,45 @@ export default function AddPage() {
     setIsLoading(true)
 
     try {
-      const res = await requestWithAuth({
+      const userId = Taro.getStorageSync('userId')
+      const res = await Network.request({
         url: '/api/todos',
         method: 'POST',
+        header: {
+          'x-user-id': userId,
+        },
         data: {
-          userId: user!.id,
           title: title.trim(),
           category,
-          deadline: new Date(deadline).toISOString(),
+          deadline: new Date(getDeadlineString()).toISOString(),
           priority
         }
       })
 
       console.log('创建待办响应:', res.data)
 
-      if (res.data.code === 200) {
-        Taro.showToast({
-          title: '添加成功',
-          icon: 'success'
-        })
+      Taro.showToast({
+        title: '添加成功',
+        icon: 'success'
+      })
 
-        // 跳转回首页
-        setTimeout(() => {
-          Taro.navigateBack()
-        }, 1500)
-      } else {
-        throw new Error(res.data.msg || '添加失败')
-      }
+      // 清空表单
+      setTitle('')
+      setCategory('工作')
+      setPriority('中')
+      setDeadlineDate('')
+      setDeadlineTime('18:00')
+
+      // 跳转到待办列表页
+      setTimeout(() => {
+        Taro.switchTab({
+          url: '/pages/index/index'
+        })
+      }, 1500)
     } catch (error) {
       console.error('创建待办失败:', error)
       Taro.showToast({
-        title: error.message || '添加失败',
+        title: '添加失败',
         icon: 'none'
       })
     } finally {
@@ -108,7 +113,7 @@ export default function AddPage() {
     setIsLoading(true)
 
     try {
-      const res = await requestWithAuth({
+      const res = await Network.request({
         url: '/api/todos/parse',
         method: 'POST',
         data: {
@@ -129,7 +134,10 @@ export default function AddPage() {
           const year = date.getFullYear()
           const month = String(date.getMonth() + 1).padStart(2, '0')
           const day = String(date.getDate()).padStart(2, '0')
-          setDeadline(`${year}-${month}-${day}`)
+          const hours = String(date.getHours()).padStart(2, '0')
+          const minutes = String(date.getMinutes()).padStart(2, '0')
+          setDeadlineDate(`${year}-${month}-${day}`)
+          setDeadlineTime(`${hours}:${minutes}`)
         }
 
         // 切换到表单模式
@@ -140,22 +148,20 @@ export default function AddPage() {
           icon: 'success'
         })
       } else {
-        throw new Error(res.data.msg || '解析失败')
+        Taro.showToast({
+          title: res.data.msg || '解析失败',
+          icon: 'none'
+        })
       }
     } catch (error) {
       console.error('自然语言解析失败:', error)
       Taro.showToast({
-        title: error.message || '解析失败',
+        title: '解析失败',
         icon: 'none'
       })
     } finally {
       setIsLoading(false)
     }
-  }
-
-  // 日期选择
-  const handleDateChange = (e) => {
-    setDeadline(e.detail.value)
   }
 
   return (
@@ -209,44 +215,79 @@ export default function AddPage() {
           {/* 分类 */}
           <View className="mb-4">
             <Text className="block text-sm text-gray-500 mb-2">分类</Text>
-            <Picker mode="selector" range={CATEGORIES} value={CATEGORIES.indexOf(category)} onChange={(e) => setCategory(CATEGORIES[e.detail.value])}>
-              <View className="bg-gray-50 rounded-xl px-4 py-3 flex justify-between items-center">
-                <Text className="text-base text-gray-900">{category}</Text>
-                <Text className="text-gray-400">›</Text>
-              </View>
-            </Picker>
+            <View className="grid grid-cols-5 gap-2">
+              {CATEGORIES.map((item) => (
+                <View
+                  key={item}
+                  className={`py-2 rounded-lg text-center text-xs ${
+                    category === item
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-gray-50 text-gray-500'
+                  }`}
+                  onClick={() => setCategory(item)}
+                >
+                  <Text className="block">{item}</Text>
+                </View>
+              ))}
+            </View>
           </View>
 
           {/* 优先级 */}
           <View className="mb-4">
             <Text className="block text-sm text-gray-500 mb-2">优先级</Text>
-            <Picker mode="selector" range={PRIORITIES} value={PRIORITIES.indexOf(priority)} onChange={(e) => setPriority(PRIORITIES[e.detail.value])}>
-              <View className="bg-gray-50 rounded-xl px-4 py-3 flex justify-between items-center">
-                <Text className="text-base text-gray-900">{priority}</Text>
-                <Text className="text-gray-400">›</Text>
-              </View>
-            </Picker>
+            <View className="flex gap-2">
+              {PRIORITIES.map((item) => (
+                <View
+                  key={item}
+                  className={`flex-1 py-2 rounded-lg text-center text-sm ${
+                    priority === item
+                      ? item === '高'
+                        ? 'bg-red-50 text-red-500'
+                        : item === '中'
+                        ? 'bg-orange-50 text-orange-500'
+                        : 'bg-green-50 text-green-500'
+                      : 'bg-gray-50 text-gray-500'
+                  }`}
+                  onClick={() => setPriority(item)}
+                >
+                  <Text className="block">{item}</Text>
+                </View>
+              ))}
+            </View>
           </View>
 
           {/* 截止时间 */}
           <View className="mb-4">
             <Text className="block text-sm text-gray-500 mb-2">截止时间</Text>
-            <Picker mode="date" value={deadline} onChange={handleDateChange}>
-              <View className="bg-gray-50 rounded-xl px-4 py-3 flex justify-between items-center">
-                <Text className="text-base text-gray-900">{deadline || '请选择'}</Text>
-                <Text className="text-gray-400">›</Text>
+            <View className="flex gap-2">
+              {/* 日期选择 */}
+              <View className="flex-1 bg-gray-50 rounded-xl px-4 py-3">
+                <Picker
+                  mode="date"
+                  value={deadlineDate}
+                  onChange={(e) => setDeadlineDate(e.detail.value)}
+                >
+                  <View className="flex items-center justify-between">
+                    <Text className="text-sm text-gray-400">日期</Text>
+                    <Text className="text-sm text-gray-900">{deadlineDate}</Text>
+                  </View>
+                </Picker>
               </View>
-            </Picker>
+              {/* 时间选择 */}
+              <View className="w-32 bg-gray-50 rounded-xl px-4 py-3">
+                <Picker
+                  mode="time"
+                  value={deadlineTime}
+                  onChange={(e) => setDeadlineTime(e.detail.value)}
+                >
+                  <View className="flex items-center justify-between">
+                    <Text className="text-sm text-gray-400">时间</Text>
+                    <Text className="text-sm text-gray-900">{deadlineTime}</Text>
+                  </View>
+                </Picker>
+              </View>
+            </View>
           </View>
-
-          {/* 提交按钮 */}
-          <Button
-            className="w-full bg-blue-500 text-white rounded-lg py-3 mt-4"
-            onClick={handleSubmit}
-            disabled={isLoading}
-          >
-            {isLoading ? '提交中...' : '添加待办'}
-          </Button>
         </View>
       )}
 
@@ -254,40 +295,46 @@ export default function AddPage() {
       {mode === 'natural' && (
         <View className="flex-1 px-4 py-4 overflow-auto">
           <View className="mb-4">
-            <Text className="block text-sm text-gray-500 mb-2">
-              自然语言输入
-            </Text>
-            <Text className="block text-xs text-gray-400 mb-2">
-              例如：明天下午3点前完成工作报告，优先级高
-            </Text>
-            <View className="bg-gray-50 rounded-2xl p-4 mb-4">
+            <Text className="block text-sm text-gray-500 mb-2">输入待办事项</Text>
+            <View className="bg-gray-50 rounded-2xl p-4">
               <Textarea
                 style={{ width: '100%', minHeight: '120px', backgroundColor: 'transparent' }}
-                placeholder="请输入待办事项..."
+                placeholder="例如：明天下午3点前完成工作汇报，高优先级"
+                placeholderClass="text-gray-400"
+                maxlength={200}
                 value={naturalLanguageInput}
                 onInput={(e) => setNaturalLanguageInput(e.detail.value)}
-                maxlength={500}
               />
+              <Text className="text-xs text-gray-400 mt-2 text-right">
+                {naturalLanguageInput.length}/200
+              </Text>
             </View>
-
-            <Button
-              className="w-full bg-blue-500 text-white rounded-lg py-3"
-              onClick={handleNaturalLanguageSubmit}
-              disabled={isLoading}
-            >
-              {isLoading ? '解析中...' : '智能解析'}
-            </Button>
           </View>
 
-          {/* 提示 */}
-          <View className="bg-blue-50 rounded-xl p-4">
-            <Text className="block text-xs text-blue-600 mb-2">💡 支持的表达方式：</Text>
-            <Text className="block text-xs text-blue-600 mb-1">• 明天中午前完成任务</Text>
-            <Text className="block text-xs text-blue-600 mb-1">• 下周五之前提交报告</Text>
-            <Text className="block text-xs text-blue-600 mb-1">• 完成学习计划，优先级高</Text>
+          <View className="bg-blue-50 rounded-xl p-4 mb-4">
+            <Text className="block text-sm text-blue-500 mb-2">💡 使用提示</Text>
+            <Text className="block text-xs text-blue-600 leading-relaxed">
+              • 可直接描述待办事项，AI会自动提取信息{'\n'}
+              • 示例：&ldquo;明天下午5点完成工作报告，高优先级，工作分类&rdquo;{'\n'}
+              • 示例：&ldquo;后天晚上10点前提交作业，中优先级，学习分类&rdquo;
+            </Text>
           </View>
         </View>
       )}
+
+      {/* 底部按钮 */}
+      <View className="bg-white px-4 py-4 border-t border-gray-100">
+        <Button
+          className="w-full bg-blue-500 text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2"
+          disabled={isLoading}
+          onClick={mode === 'form' ? handleSubmit : handleNaturalLanguageSubmit}
+        >
+          <Plus size={18} color="white" />
+          <Text className="text-white">
+            {mode === 'form' ? (isLoading ? '添加中...' : '添加待办') : (isLoading ? '解析中...' : '智能解析')}
+          </Text>
+        </Button>
+      </View>
     </View>
   )
 }

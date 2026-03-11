@@ -1,19 +1,13 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { AppController } from '@/app.controller';
 import { AppService } from '@/app.service';
 import { TodosModule } from '@/todos/todos.module';
-import { AuthModule } from '@/auth/auth.module';
+import { WechatModule } from '@/wechat/wechat.module';
+import { SchedulerModule } from '@/scheduler/scheduler.module';
+import { UsersModule } from '@/users/users.module';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({
-      envFilePath: '../.env.local',
-      isGlobal: true,
-    }),
-    AuthModule,
-    TodosModule,
-  ],
+  imports: [TodosModule, WechatModule, SchedulerModule, UsersModule],
   controllers: [AppController],
   providers: [AppService],
 })

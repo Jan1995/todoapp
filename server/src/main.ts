@@ -1,7 +1,18 @@
+// 使用 require 导入 dotenv（因为 ESM 模块导入有问题）
+const dotenv = require('dotenv')
+
+// 加载环境变量（使用绝对路径）
+dotenv.config({ path: '/workspace/projects/.env.local' })
+
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@/app.module';
 import * as express from 'express';
 import { HttpStatusInterceptor } from '@/interceptors/http-status.interceptor';
+
+console.log('=== 环境变量检查 ===')
+console.log('WECHAT_APPID:', process.env.WECHAT_APPID ? '已配置' : '未配置')
+console.log('WECHAT_APPSECRET:', process.env.WECHAT_APPSECRET ? '已配置' : '未配置')
+console.log('===================\n')
 
 function parsePort(): number {
   const args = process.argv.slice(2);

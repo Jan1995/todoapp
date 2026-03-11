@@ -126,9 +126,10 @@ export class WechatService {
       template_id: templateId,
       page: 'pages/index/index',
       data: {
-        thing1: { value: title.substring(0, 20) },
-        time2: { value: `${month}月${day}日 ${hours}:${minutes}` },
-        phrase3: { value: priority },
+        thing1: { value: title.substring(0, 20) },  // 待办内容
+        time2: { value: `${month}月${day}日 ${hours}:${minutes}` },  // 截止日期
+        thing3: { value: '-' },  // 地点（暂无数据，填"-"）
+        thing14: { value: '待办提醒' },  // 发起人
       },
     });
   }

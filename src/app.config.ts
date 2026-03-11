@@ -10,7 +10,7 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#fff',
-    navigationBarTitleText: 'WeChat',
+    navigationBarTitleText: '待办清单',
     navigationBarTextStyle: 'black'
   },
   tabBar: {
@@ -24,12 +24,6 @@ export default defineAppConfig({
         text: '待办',
         iconPath: './assets/tabbar/list.png',
         selectedIconPath: './assets/tabbar/list-active.png'
-      },
-      {
-        pagePath: 'pages/add/index',
-        text: '添加',
-        iconPath: './assets/tabbar/plus.png',
-        selectedIconPath: './assets/tabbar/plus-active.png'
       },
       {
         pagePath: 'pages/leisure/index',

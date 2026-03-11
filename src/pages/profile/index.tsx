@@ -1,5 +1,5 @@
 import { View, Text, Button, Image } from '@tarojs/components'
-import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
+import Taro, { useLoad, usePullDownRefresh, useDidShow } from '@tarojs/taro'
 import { useState } from 'react'
 import { Network } from '@/network'
 import { User as UserIcon, CircleCheck, Clock, TriangleAlert, Settings, LogOut, LogIn } from 'lucide-react-taro'
@@ -198,6 +198,16 @@ export default function ProfilePage() {
     await loadUserInfo()
     await loadStats()
     Taro.stopPullDownRefresh()
+  })
+
+  // 页面显示时重新加载数据（用于解决 switchTab 不会触发 useLoad 的问题）
+  useDidShow(() => {
+    console.log('Profile 页面显示，刷新数据')
+
+    if (isLoggedIn()) {
+      loadUserInfo()
+      loadStats()
+    }
   })
 
   // 未登录状态显示

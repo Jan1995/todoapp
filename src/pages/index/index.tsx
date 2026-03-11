@@ -457,6 +457,71 @@ export default function TodoListPage() {
     return deadlineDate.getTime() < now.getTime()
   }
 
+  // 获取待办事项的分组
+  const getGroupedTodos = (todoList: TodoItem[]) => {
+    const now = new Date()
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000)
+    const sevenDaysLater = new Date(todayEnd.getTime() + 6 * 24 * 60 * 60 * 1000)
+    const thirtyDaysLater = new Date(todayEnd.getTime() + 29 * 24 * 60 * 60 * 1000)
+
+    const groups: {
+      today: TodoItem[]
+      sevenDays: TodoItem[]
+      thirtyDays: TodoItem[]
+      beyond: TodoItem[]
+    } = {
+      today: [],
+      sevenDays: [],
+      thirtyDays: [],
+      beyond: []
+    }
+
+    todoList.forEach(todo => {
+      const deadlineDate = new Date(todo.deadline)
+
+      if (deadlineDate >= todayStart && deadlineDate < todayEnd) {
+        groups.today.push(todo)
+      } else if (deadlineDate >= todayEnd && deadlineDate <= sevenDaysLater) {
+        groups.sevenDays.push(todo)
+      } else if (deadlineDate > sevenDaysLater && deadlineDate <= thirtyDaysLater) {
+        groups.thirtyDays.push(todo)
+      } else {
+        groups.beyond.push(todo)
+      }
+    })
+
+    // 每个组内按截止时间排序
+    const sortFn = (a: TodoItem, b: TodoItem) => {
+      return new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
+    }
+
+    groups.today.sort(sortFn)
+    groups.sevenDays.sort(sortFn)
+    groups.thirtyDays.sort(sortFn)
+    groups.beyond.sort(sortFn)
+
+    return groups
+  }
+
+  // 获取分组标题
+  const getGroupTitle = (groupKey: string, groupTodos: TodoItem[]) => {
+    if (groupTodos.length === 0) return ''
+
+    switch (groupKey) {
+      case 'today':
+        return '今天'
+      case 'sevenDays':
+        return '7天内'
+      case 'thirtyDays':
+        return '30天内'
+      case 'beyond':
+        return '30天外'
+      default:
+        return ''
+    }
+  }
+
   return (
     <View className="flex flex-col h-full bg-gray-50">
       {/* 顶部标题栏 */}
@@ -502,62 +567,82 @@ export default function TodoListPage() {
             <Text className="block text-gray-400 text-xs">点击底部&ldquo;添加&rdquo;按钮开始记录</Text>
           </View>
         ) : (
-          <View className="flex flex-col gap-3">
-            {todos.map((todo) => (
-              <View
-                key={todo.id}
-                className={`bg-white rounded-xl p-4 shadow-sm ${
-                  todo.completed ? 'opacity-60' : ''
-                }`}
-              >
-                <View className="flex items-start gap-3">
-                  {/* 完成状态按钮 */}
-                  <View
-                    className="mt-0.5"
-                    onClick={() => toggleComplete(todo)}
-                  >
-                    {todo.completed ? (
-                      <CircleCheck size={24} color="#3b82f6" />
-                    ) : (
-                      <Circle size={24} color="#d1d5db" />
-                    )}
-                  </View>
+          <View className="flex flex-col gap-4">
+            {(() => {
+              const grouped = getGroupedTodos(todos)
+              const groupKeys = ['today', 'sevenDays', 'thirtyDays', 'beyond'] as const
 
-                  {/* 内容 */}
-                  <View className="flex-1">
-                    <Text
-                      className={`block text-base font-medium mb-2 ${
-                        todo.completed
-                          ? 'text-gray-400 line-through'
-                          : 'text-gray-900'
-                      }`}
-                    >
-                      {todo.title}
-                    </Text>
+              return groupKeys.map(groupKey => {
+                const groupTodos = grouped[groupKey]
+                if (groupTodos.length === 0) return null
 
-                    {/* 标签和信息 */}
-                    <View className="flex flex-wrap items-center gap-2">
-                      {/* 分类标签 */}
-                      <View className="bg-blue-50 text-blue-500 rounded px-2 py-0.5 text-xs">
-                        <Text className="block">{todo.category}</Text>
-                      </View>
+                return (
+                  <View key={groupKey} className="flex flex-col gap-3">
+                    {/* 分组标题 */}
+                    <View className="flex items-center gap-2 px-1">
+                      <View className="flex-1 h-px bg-gray-200"></View>
+                      <Text className="text-sm font-medium text-gray-500 whitespace-nowrap">
+                        {getGroupTitle(groupKey, groupTodos)}
+                      </Text>
+                      <View className="flex-1 h-px bg-gray-200"></View>
+                    </View>
 
-                      {/* 优先级标签 */}
-                      <View className={`${getPriorityColor(todo.priority)} rounded px-2 py-0.5 text-xs`}>
-                        <Text className="block">{todo.priority}优先级</Text>
-                      </View>
-
-                      {/* 截止时间 */}
+                    {/* 该组的待办列表 */}
+                    {groupTodos.map((todo) => (
                       <View
-                        className={`flex items-center gap-1 text-xs ${
-                          isOverdue(todo.deadline) && !todo.completed
-                            ? 'text-red-500'
-                            : isUrgent(todo.deadline) && !todo.completed
-                            ? 'text-orange-500'
-                            : 'text-gray-400'
+                        key={todo.id}
+                        className={`bg-white rounded-xl p-4 shadow-sm ${
+                          todo.completed ? 'opacity-60' : ''
                         }`}
                       >
-                        {(isOverdue(todo.deadline) || isUrgent(todo.deadline)) && !todo.completed && (
+                        <View className="flex items-start gap-3">
+                          {/* 完成状态按钮 */}
+                          <View
+                            className="mt-0.5"
+                            onClick={() => toggleComplete(todo)}
+                          >
+                            {todo.completed ? (
+                              <CircleCheck size={24} color="#3b82f6" />
+                            ) : (
+                              <Circle size={24} color="#d1d5db" />
+                            )}
+                          </View>
+
+                          {/* 内容 */}
+                          <View className="flex-1">
+                            <Text
+                              className={`block text-base font-medium mb-2 ${
+                                todo.completed
+                                  ? 'text-gray-400 line-through'
+                                  : 'text-gray-900'
+                              }`}
+                            >
+                              {todo.title}
+                            </Text>
+
+                            {/* 标签和信息 */}
+                            <View className="flex flex-wrap items-center gap-2">
+                              {/* 分类标签 */}
+                              <View className="bg-blue-50 text-blue-500 rounded px-2 py-0.5 text-xs">
+                                <Text className="block">{todo.category}</Text>
+                              </View>
+
+                              {/* 优先级标签 */}
+                              <View className={`${getPriorityColor(todo.priority)} rounded px-2 py-0.5 text-xs`}>
+                                <Text className="block">{todo.priority}优先级</Text>
+                              </View>
+
+                              {/* 截止时间 */}
+                              <View
+                                className={`flex items-center gap-1 text-xs ${
+                                  isOverdue(todo.deadline) && !todo.completed
+                                    ? 'text-red-500'
+                                    : isUrgent(todo.deadline) && !todo.completed
+                                    ? 'text-orange-500'
+                                    : 'text-gray-400'
+                                }`}
+                              >
+                                {(isOverdue(todo.deadline) || isUrgent(todo.deadline)) && !todo.completed && (
                           <Clock size={12} />
                         )}
                         <Text>{formatDeadline(todo.deadline)}</Text>
@@ -582,6 +667,10 @@ export default function TodoListPage() {
                 </View>
               </View>
             ))}
+                  </View>
+                )
+              })
+            })()}
           </View>
         )}
       </View>

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
 import { TodosService } from './todos.service';
 import { NLPService } from './nlp.service';
 
@@ -10,9 +10,9 @@ export class TodosController {
   ) {}
 
   @Get()
-  async findAll(@Headers('x-user-id') userId: string) {
+  async findAll() {
     try {
-      const data = await this.todosService.findAll(userId);
+      const data = await this.todosService.findAll();
       return {
         code: 200,
         msg: 'success',
@@ -53,12 +53,9 @@ export class TodosController {
   }
 
   @Post()
-  async create(@Headers('x-user-id') userId: string, @Body() body: any) {
+  async create(@Body() body: any) {
     try {
-      const data = await this.todosService.create({
-        ...body,
-        userId,
-      });
+      const data = await this.todosService.create(body);
       return {
         code: 200,
         msg: 'success',

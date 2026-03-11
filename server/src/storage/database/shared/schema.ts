@@ -1,4 +1,4 @@
-import { pgTable, serial, timestamp, varchar, boolean, text } from "drizzle-orm/pg-core"
+import { pgTable, serial, timestamp, varchar, boolean } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { createSchemaFactory } from "drizzle-zod"
 import { z } from "zod"
@@ -9,24 +9,6 @@ export const healthCheck = pgTable("health_check", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 });
 
-// 用户设置表
-export const userSettings = pgTable(
-  "user_settings",
-  {
-    id: varchar("id", { length: 36 })
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    openid: varchar("openid", { length: 100 }).notNull().unique(),
-    nickname: varchar("nickname", { length: 100 }),
-    subscribeDailyReminder: boolean("subscribe_daily_reminder").default(true).notNull(),
-    subscribeDeadlineReminder: boolean("subscribe_deadline_reminder").default(true).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }),
-  }
-);
-
 // 待办事项表
 export const todos = pgTable(
   "todos",
@@ -34,13 +16,11 @@ export const todos = pgTable(
     id: varchar("id", { length: 36 })
       .primaryKey()
       .default(sql`gen_random_uuid()`),
-    userId: varchar("user_id", { length: 36 }),
     title: varchar("title", { length: 500 }).notNull(),
     category: varchar("category", { length: 50 }).notNull(),
     deadline: timestamp("deadline", { withTimezone: true, mode: 'string' }).notNull(),
     priority: varchar("priority", { length: 10 }).notNull(),
     completed: boolean("completed").default(false).notNull(),
-    remindSentAt: timestamp("remind_sent_at", { withTimezone: true, mode: 'string' }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' })
       .defaultNow()
       .notNull(),
@@ -55,7 +35,6 @@ const { createInsertSchema: createCoercedInsertSchema } = createSchemaFactory({
 
 // Zod schemas for validation
 export const insertTodoSchema = createCoercedInsertSchema(todos).pick({
-  userId: true,
   title: true,
   category: true,
   deadline: true,
@@ -69,7 +48,6 @@ export const updateTodoSchema = createCoercedInsertSchema(todos)
     deadline: true,
     priority: true,
     completed: true,
-    remindSentAt: true,
   })
   .partial();
 
@@ -77,5 +55,3 @@ export const updateTodoSchema = createCoercedInsertSchema(todos)
 export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type UpdateTodo = z.infer<typeof updateTodoSchema>;
-export type UserSettings = typeof userSettings.$inferSelect;
-export type InsertUserSettings = typeof userSettings.$inferInsert;

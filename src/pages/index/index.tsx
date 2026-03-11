@@ -1,29 +1,16 @@
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
-import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash } from 'lucide-react-taro'
+import { CircleCheck, Circle, Calendar, Bell, Clock } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface TodoItem {
   id: string
-  user_id: string
   title: string
   category: string
   deadline: string
   priority: '高' | '中' | '低'
   completed: boolean
-  created_at: string
-  remind_sent_at: string | null
-}
-
-interface UserSettings {
-  id: string
-  openid: string
-  nickname: string
-  subscribe_daily_reminder: boolean
-  subscribe_deadline_reminder: boolean
-  created_at: string
-  updated_at: string | null
 }
 
 export default function TodoListPage() {
@@ -31,8 +18,6 @@ export default function TodoListPage() {
   const [loading, setLoading] = useState(false)
   const [showReminder, setShowReminder] = useState(false)
   const [currentReminderTodo, setCurrentReminderTodo] = useState<TodoItem | null>(null)
-  const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
-  const [showSettings, setShowSettings] = useState(false)
 
   // 获取今日日期
   const today = new Date()
@@ -40,145 +25,13 @@ export default function TodoListPage() {
   const weekDays = ['日', '一', '二', '三', '四', '五', '六']
   const weekStr = `星期${weekDays[today.getDay()]}`
 
-  // 用户登录
-  const login = async () => {
-    try {
-      // 获取微信登录code
-      const loginRes = await Taro.login()
-      const code = loginRes.code
-
-      if (!code) {
-        throw new Error('获取登录凭证失败')
-      }
-
-      // 调用后端登录接口
-      const res = await Network.request({
-        url: '/api/users/login',
-        method: 'POST',
-        data: {
-          code,
-          nickname: '用户',
-        },
-      })
-
-      if (res.data.code === 200) {
-        const user = res.data.data
-        setUserSettings(user)
-        Taro.setStorageSync('userId', user.id)
-        Taro.setStorageSync('openid', user.openid)
-      }
-    } catch (error) {
-      console.error('登录失败:', error)
-      // 降级处理：使用临时openid
-      try {
-        const tempOpenid = `temp_${Date.now()}`
-        const fallbackRes = await Network.request({
-          url: '/api/users/login',
-          method: 'POST',
-          data: {
-            openid: tempOpenid,
-            nickname: '用户',
-          },
-        })
-
-        if (fallbackRes.data.code === 200) {
-          const user = fallbackRes.data.data
-          setUserSettings(user)
-          Taro.setStorageSync('userId', user.id)
-          Taro.setStorageSync('openid', user.openid)
-        }
-      } catch (fallbackError) {
-        console.error('降级登录也失败:', fallbackError)
-      }
-    }
-  }
-
-  // 加载用户设置
-  const loadUserSettings = async () => {
-    try {
-      const openid = Taro.getStorageSync('openid')
-      if (!openid) return
-
-      const res = await Network.request({
-        url: '/api/users/settings',
-        method: 'GET',
-        header: {
-          'x-user-openid': openid,
-        },
-      })
-
-      if (res.data.code === 200) {
-        setUserSettings(res.data.data)
-      }
-    } catch (error) {
-      console.error('加载用户设置失败:', error)
-    }
-  }
-
-  // 更新订阅设置
-  const updateSubscription = async (type: 'daily' | 'deadline', value: boolean) => {
-    try {
-      const openid = Taro.getStorageSync('openid')
-
-      // 先调用订阅消息授权
-      if (value && Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
-        try {
-          await Taro.requestSubscribeMessage({
-            tmplIds: [
-              process.env.WECHAT_DAILY_REMINDER_TEMPLATE_ID || '',
-              process.env.WECHAT_DEADLINE_REMINDER_TEMPLATE_ID || '',
-            ].filter(Boolean),
-          } as any)
-        } catch (error) {
-          console.error('订阅授权失败:', error)
-          Taro.showToast({
-            title: '授权失败',
-            icon: 'none',
-          })
-          return
-        }
-      }
-
-      // 更新设置
-      const res = await Network.request({
-        url: '/api/users/settings',
-        method: 'PUT',
-        header: {
-          'x-user-openid': openid,
-        },
-        data: {
-          subscribe_daily_reminder: type === 'daily' ? value : userSettings?.subscribe_daily_reminder,
-          subscribe_deadline_reminder: type === 'deadline' ? value : userSettings?.subscribe_deadline_reminder,
-        },
-      })
-
-      if (res.data.code === 200) {
-        setUserSettings(res.data.data)
-        Taro.showToast({
-          title: '设置成功',
-          icon: 'success',
-        })
-      }
-    } catch (error) {
-      console.error('更新订阅设置失败:', error)
-      Taro.showToast({
-        title: '设置失败',
-        icon: 'none',
-      })
-    }
-  }
-
   // 加载待办列表
   const loadTodos = async () => {
     setLoading(true)
     try {
-      const storageUserId = Taro.getStorageSync('userId')
       const res = await Network.request({
         url: '/api/todos',
-        method: 'GET',
-        header: {
-          'x-user-id': storageUserId,
-        },
+        method: 'GET'
       })
       console.log('待办列表响应:', res.data)
       setTodos(res.data.data || [])
@@ -194,16 +47,7 @@ export default function TodoListPage() {
   }
 
   useLoad(() => {
-    // 先检查本地是否有用户信息
-    const storedUserId = Taro.getStorageSync('userId')
-    const storedOpenid = Taro.getStorageSync('openid')
-
-    if (storedUserId && storedOpenid) {
-      loadTodos()
-      loadUserSettings()
-    } else {
-      login()
-    }
+    loadTodos()
   })
 
   // 下拉刷新
@@ -234,37 +78,6 @@ export default function TodoListPage() {
         icon: 'none'
       })
     }
-  }
-
-  // 删除待办
-  const deleteTodo = async (todo: TodoItem) => {
-    Taro.showModal({
-      title: '确认删除',
-      content: `确定要删除"${todo.title}"吗？`,
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            await Network.request({
-              url: `/api/todos/${todo.id}`,
-              method: 'DELETE'
-            })
-
-            Taro.showToast({
-              title: '已删除',
-              icon: 'success'
-            })
-
-            await loadTodos()
-          } catch (error) {
-            console.error('删除失败:', error)
-            Taro.showToast({
-              title: '删除失败',
-              icon: 'none'
-            })
-          }
-        }
-      }
-    })
   }
 
   // 显示提醒
@@ -327,16 +140,11 @@ export default function TodoListPage() {
   return (
     <View className="flex flex-col h-full bg-gray-50">
       {/* 顶部标题栏 */}
-      <View className="bg-white px-4 py-6 shadow-sm flex items-center justify-between">
-        <View>
-          <Text className="block text-2xl font-bold text-gray-900 mb-1">待办清单</Text>
-          <View className="flex items-center gap-2">
-            <Calendar size={16} color="#6b7280" />
-            <Text className="text-sm text-gray-500">{todayStr} {weekStr}</Text>
-          </View>
-        </View>
-        <View onClick={() => setShowSettings(true)}>
-          <Settings size={24} color="#6b7280" />
+      <View className="bg-white px-4 py-6 shadow-sm">
+        <Text className="block text-2xl font-bold text-gray-900 mb-1">待办清单</Text>
+        <View className="flex items-center gap-2">
+          <Calendar size={16} color="#6b7280" />
+          <Text className="text-sm text-gray-500">{todayStr} {weekStr}</Text>
         </View>
       </View>
 
@@ -418,20 +226,12 @@ export default function TodoListPage() {
                     </View>
                   </View>
 
-                  {/* 提醒按钮和删除按钮 */}
-                  <View className="flex items-center gap-2">
-                    {!todo.completed && isUrgent(todo.deadline) && (
-                      <View onClick={() => showReminderModal(todo)}>
-                        <Bell size={20} color="#f97316" />
-                      </View>
-                    )}
-                    {/* 只在未显示提醒图标时显示删除图标，避免重叠；已完成或无紧急不显示提醒，此时可显示删除 */}
-                    {(todo.completed || !isUrgent(todo.deadline)) && (
-                      <View onClick={() => deleteTodo(todo)}>
-                        <Trash size={20} color="#9ca3af" />
-                      </View>
-                    )}
-                  </View>
+                  {/* 提醒按钮 */}
+                  {!todo.completed && isUrgent(todo.deadline) && (
+                    <View onClick={() => showReminderModal(todo)}>
+                      <Bell size={20} color="#f97316" />
+                    </View>
+                  )}
                 </View>
               </View>
             ))}
@@ -466,64 +266,6 @@ export default function TodoListPage() {
               >
                 标记完成
               </Button>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* 订阅设置弹窗 */}
-      {showSettings && userSettings && (
-        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <View className="bg-white rounded-2xl shadow-lg p-6 mx-4 w-full max-w-sm">
-            <View className="flex items-center justify-between mb-4">
-              <Text className="text-lg font-semibold text-gray-900">消息订阅</Text>
-              <View onClick={() => setShowSettings(false)}>
-                <Text className="text-gray-400 text-2xl">×</Text>
-              </View>
-            </View>
-
-            {/* 每日提醒 */}
-            <View className="flex items-center justify-between py-4 border-b border-gray-100">
-              <View>
-                <Text className="text-base font-medium text-gray-900">每日提醒</Text>
-                <Text className="text-xs text-gray-500">每天早上8点推送当日待办</Text>
-              </View>
-              <View
-                className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribe_daily_reminder ? 'bg-blue-500' : 'bg-gray-200'
-                }`}
-                onClick={() => updateSubscription('daily', !userSettings.subscribe_daily_reminder)}
-              >
-                <View
-                  className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribe_daily_reminder ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </View>
-            </View>
-
-            {/* 截止提醒 */}
-            <View className="flex items-center justify-between py-4">
-              <View>
-                <Text className="text-base font-medium text-gray-900">截止提醒</Text>
-                <Text className="text-xs text-gray-500">截止前2小时推送提醒</Text>
-              </View>
-              <View
-                className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  userSettings.subscribe_deadline_reminder ? 'bg-blue-500' : 'bg-gray-200'
-                }`}
-                onClick={() => updateSubscription('deadline', !userSettings.subscribe_deadline_reminder)}
-              >
-                <View
-                  className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${
-                    userSettings.subscribe_deadline_reminder ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </View>
-            </View>
-
-            <View className="mt-4 p-3 bg-blue-50 rounded-lg">
-              <Text className="text-xs text-blue-600">提示：关闭订阅后将不再收到提醒通知</Text>
             </View>
           </View>
         </View>

@@ -11,27 +11,20 @@ export default function AddPage() {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('工作')
   const [priority, setPriority] = useState('中')
-  const [deadlineDate, setDeadlineDate] = useState('')
-  const [deadlineTime, setDeadlineTime] = useState('18:00')
+  const [deadline, setDeadline] = useState('')
   const [naturalLanguageInput, setNaturalLanguageInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [mode, setMode] = useState<'form' | 'natural'>('form')
 
   useLoad(() => {
-    // 设置默认截止时间为明天下午6点
+    // 设置默认截止时间为明天
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     const year = tomorrow.getFullYear()
     const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
     const day = String(tomorrow.getDate()).padStart(2, '0')
-    setDeadlineDate(`${year}-${month}-${day}`)
+    setDeadline(`${year}-${month}-${day}`)
   })
-
-  // 获取完整的截止时间字符串
-  const getDeadlineString = () => {
-    if (!deadlineDate) return ''
-    return `${deadlineDate}T${deadlineTime}:00`
-  }
 
   // 提交表单
   const handleSubmit = async () => {
@@ -43,7 +36,7 @@ export default function AddPage() {
       return
     }
 
-    if (!deadlineDate) {
+    if (!deadline) {
       Taro.showToast({
         title: '请选择截止时间',
         icon: 'none'
@@ -54,17 +47,13 @@ export default function AddPage() {
     setIsLoading(true)
 
     try {
-      const userId = Taro.getStorageSync('userId')
       const res = await Network.request({
         url: '/api/todos',
         method: 'POST',
-        header: {
-          'x-user-id': userId,
-        },
         data: {
           title: title.trim(),
           category,
-          deadline: new Date(getDeadlineString()).toISOString(),
+          deadline: new Date(deadline).toISOString(),
           priority
         }
       })
@@ -80,8 +69,7 @@ export default function AddPage() {
       setTitle('')
       setCategory('工作')
       setPriority('中')
-      setDeadlineDate('')
-      setDeadlineTime('18:00')
+      setDeadline('')
 
       // 跳转到待办列表页
       setTimeout(() => {
@@ -134,10 +122,7 @@ export default function AddPage() {
           const year = date.getFullYear()
           const month = String(date.getMonth() + 1).padStart(2, '0')
           const day = String(date.getDate()).padStart(2, '0')
-          const hours = String(date.getHours()).padStart(2, '0')
-          const minutes = String(date.getMinutes()).padStart(2, '0')
-          setDeadlineDate(`${year}-${month}-${day}`)
-          setDeadlineTime(`${hours}:${minutes}`)
+          setDeadline(`${year}-${month}-${day}`)
         }
 
         // 切换到表单模式
@@ -162,6 +147,11 @@ export default function AddPage() {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // 日期选择
+  const handleDateChange = (e) => {
+    setDeadline(e.detail.value)
   }
 
   return (
@@ -259,33 +249,17 @@ export default function AddPage() {
           {/* 截止时间 */}
           <View className="mb-4">
             <Text className="block text-sm text-gray-500 mb-2">截止时间</Text>
-            <View className="flex gap-2">
-              {/* 日期选择 */}
-              <View className="flex-1 bg-gray-50 rounded-xl px-4 py-3">
-                <Picker
-                  mode="date"
-                  value={deadlineDate}
-                  onChange={(e) => setDeadlineDate(e.detail.value)}
-                >
-                  <View className="flex items-center justify-between">
-                    <Text className="text-sm text-gray-400">日期</Text>
-                    <Text className="text-sm text-gray-900">{deadlineDate}</Text>
-                  </View>
-                </Picker>
-              </View>
-              {/* 时间选择 */}
-              <View className="w-32 bg-gray-50 rounded-xl px-4 py-3">
-                <Picker
-                  mode="time"
-                  value={deadlineTime}
-                  onChange={(e) => setDeadlineTime(e.detail.value)}
-                >
-                  <View className="flex items-center justify-between">
-                    <Text className="text-sm text-gray-400">时间</Text>
-                    <Text className="text-sm text-gray-900">{deadlineTime}</Text>
-                  </View>
-                </Picker>
-              </View>
+            <View className="bg-gray-50 rounded-xl px-4 py-3">
+              <Picker
+                mode="date"
+                value={deadline}
+                onChange={handleDateChange}
+              >
+                <View className="flex items-center justify-between">
+                  <Text className="text-sm text-gray-400">请选择日期</Text>
+                  <Text className="text-sm text-gray-900">{deadline}</Text>
+                </View>
+              </Picker>
             </View>
           </View>
         </View>

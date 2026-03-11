@@ -6,29 +6,23 @@ import type { Todo, InsertTodo, UpdateTodo } from '@/storage/database/shared/sch
 export class TodosService {
   async findAll(userId?: string): Promise<Todo[]> {
     const client = getSupabaseClient();
+    let query = client
+      .from('todos')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-    try {
-      // 如果提供了userId，使用 RPC 函数获取该用户的待办
-      if (userId) {
-        const { data, error } = await client
-          .rpc('get_user_todos', { p_user_id: userId });
-
-        if (error) {
-          console.error('RPC 查询失败，尝试直接查询:', error);
-          throw new Error(`Failed to fetch todos: ${error.message}`);
-        }
-
-        return data || [];
-      }
-
-      // 如果没有 userId，返回空数组（降级处理）
-      console.log('没有 userId，返回空数组');
-      return [];
-    } catch (error) {
-      console.error('获取待办列表失败:', error);
-      // 降级处理：返回空数组
-      return [];
+    // 如果提供了userId，只返回该用户的待办
+    if (userId) {
+      query = query.eq('user_id', userId);
     }
+
+    const { data, error } = await query;
+
+    if (error) {
+      throw new Error(`Failed to fetch todos: ${error.message}`);
+    }
+
+    return data || [];
   }
 
   async findOne(id: string): Promise<Todo | null> {
@@ -48,32 +42,17 @@ export class TodosService {
 
   async create(todo: InsertTodo): Promise<Todo> {
     const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('todos')
+      .insert(todo)
+      .select()
+      .single();
 
-    try {
-      // 使用 RPC 函数创建待办事项
-      const { data, error } = await client
-        .rpc('create_todo', {
-          p_user_id: todo.userId,
-          p_title: todo.title,
-          p_category: todo.category,
-          p_deadline: todo.deadline,
-          p_priority: todo.priority
-        });
-
-      if (error) {
-        console.error('RPC 创建失败:', error);
-        throw new Error(`Failed to create todo: ${error.message}`);
-      }
-
-      if (data && data.length > 0) {
-        return data[0] as Todo;
-      }
-
-      throw new Error('创建待办失败：未返回数据');
-    } catch (error) {
-      console.error('创建待办失败:', error);
-      throw error;
+    if (error) {
+      throw new Error(`Failed to create todo: ${error.message}`);
     }
+
+    return data;
   }
 
   async update(id: string, todo: UpdateTodo): Promise<Todo> {

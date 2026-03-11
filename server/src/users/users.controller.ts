@@ -33,8 +33,8 @@ export class UsersController {
     try {
       const settings = await this.usersService.updateSettings(openid, {
         nickname: body.nickname,
-        subscribe_daily_reminder: body.subscribe_daily_reminder,
-        subscribe_deadline_reminder: body.subscribe_deadline_reminder,
+        subscribeDailyReminder: body.subscribeDailyReminder,
+        subscribeDeadlineReminder: body.subscribeDeadlineReminder,
       });
       return {
         code: 200,
@@ -50,33 +50,24 @@ export class UsersController {
     }
   }
 
-  // 微信登录
+  // 获取或创建用户（登录时调用）
   @Post('login')
   async login(@Body() body: any) {
     try {
-      const { code, nickname, openid } = body;
+      const { openid, nickname } = body;
+      const user = await this.usersService.getOrCreateUser(openid);
 
-      // 如果直接提供了 openid，使用降级登录（用于 H5 环境）
-      if (openid) {
-        const user = await this.usersService.loginOrRegisterByOpenid(openid, nickname);
-
+      // 如果提供了昵称，更新用户昵称
+      if (nickname && !user.nickname) {
+        const updatedUser = await this.usersService.updateSettings(openid, {
+          nickname,
+        });
         return {
           code: 200,
           msg: 'success',
-          data: user,
+          data: updatedUser,
         };
       }
-
-      // 否则使用 code 登录（微信小程序环境）
-      if (!code) {
-        return {
-          code: 400,
-          msg: '缺少登录凭证',
-          data: null,
-        };
-      }
-
-      const user = await this.usersService.loginOrRegister(code, nickname);
 
       return {
         code: 200,

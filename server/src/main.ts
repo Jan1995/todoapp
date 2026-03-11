@@ -12,6 +12,8 @@ import { HttpStatusInterceptor } from '@/interceptors/http-status.interceptor';
 console.log('=== 环境变量检查 ===')
 console.log('WECHAT_APPID:', process.env.WECHAT_APPID ? '已配置' : '未配置')
 console.log('WECHAT_APPSECRET:', process.env.WECHAT_APPSECRET ? '已配置' : '未配置')
+console.log('WECHAT_DAILY_REMINDER_TEMPLATE_ID:', process.env.WECHAT_DAILY_REMINDER_TEMPLATE_ID ? '已配置' : '未配置')
+console.log('WECHAT_DEADLINE_REMINDER_TEMPLATE_ID:', process.env.WECHAT_DEADLINE_REMINDER_TEMPLATE_ID ? '已配置' : '未配置')
 console.log('===================\n')
 
 function parsePort(): number {

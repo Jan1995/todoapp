@@ -18,6 +18,7 @@ export const userSettings = pgTable(
       .default(sql`gen_random_uuid()`),
     openid: varchar("openid", { length: 100 }).notNull().unique(),
     nickname: varchar("nickname", { length: 100 }),
+    avatarKey: varchar("avatar_key", { length: 500 }),
     subscribeDailyReminder: boolean("subscribe_daily_reminder").default(true).notNull(),
     subscribeDeadlineReminder: boolean("subscribe_deadline_reminder").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' })

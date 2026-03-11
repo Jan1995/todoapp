@@ -1,4 +1,4 @@
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text, Button, Image } from '@tarojs/components'
 import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
 import { useState } from 'react'
 import { Network } from '@/network'
@@ -23,6 +23,7 @@ interface TodoStats {
 
 export default function ProfilePage() {
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
+  const [avatarUrl, setAvatarUrl] = useState<string>('')
   const [stats, setStats] = useState<TodoStats>({ completed: 0, overdue: 0, pending: 0 })
   const [loading, setLoading] = useState(false)
   const [loggingIn, setLoggingIn] = useState(false)
@@ -77,6 +78,25 @@ export default function ProfilePage() {
 
       if (res.data.code === 200) {
         setUserSettings(res.data.data)
+
+        // 如果有 avatar_key，获取头像 URL
+        if (res.data.data.avatar_key) {
+          try {
+            const avatarRes = await Network.request({
+              url: '/api/users/avatar-url',
+              method: 'GET',
+              header: {
+                'x-user-openid': openid,
+              },
+            })
+
+            if (avatarRes.data.code === 200) {
+              setAvatarUrl(avatarRes.data.data.avatarUrl)
+            }
+          } catch (error) {
+            console.error('获取头像URL失败:', error)
+          }
+        }
       }
     } catch (error) {
       console.error('加载用户信息失败:', error)
@@ -247,9 +267,17 @@ export default function ProfilePage() {
       {/* 头部用户信息卡片 */}
       <View className="bg-gradient-to-br from-blue-500 to-blue-600 px-6 pt-12 pb-8">
         <View className="flex items-center">
-          <View className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
-            <UserIcon size={32} color="#ffffff" />
-          </View>
+          {avatarUrl ? (
+            <Image
+              src={avatarUrl}
+              className="w-16 h-16 rounded-full border-2 border-white/30"
+              mode="aspectFill"
+            />
+          ) : (
+            <View className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
+              <UserIcon size={32} color="#ffffff" />
+            </View>
+          )}
           <View className="ml-4 flex-1">
             <Text className="block text-xl font-bold text-white mb-1">
               {userSettings?.nickname || '用户'}

@@ -162,18 +162,33 @@ export class UsersService {
     openid: string,
     settings: Partial<{
       nickname: string;
+      avatarKey: string;
       subscribe_daily_reminder: boolean;
       subscribe_deadline_reminder: boolean;
     }>
   ): Promise<UserSettings> {
     const client = getSupabaseClient();
 
+    const updateData: any = {
+      updated_at: new Date().toISOString(),
+    }
+
+    if (settings.nickname !== undefined) {
+      updateData.nickname = settings.nickname
+    }
+    if (settings.avatarKey !== undefined) {
+      updateData.avatar_key = settings.avatarKey  // 数据库字段名是 snake_case
+    }
+    if (settings.subscribe_daily_reminder !== undefined) {
+      updateData.subscribe_daily_reminder = settings.subscribe_daily_reminder
+    }
+    if (settings.subscribe_deadline_reminder !== undefined) {
+      updateData.subscribe_deadline_reminder = settings.subscribe_deadline_reminder
+    }
+
     const { data, error } = await client
       .from('user_settings')
-      .update({
-        ...settings,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updateData)
       .eq('openid', openid)
       .select()
       .single();

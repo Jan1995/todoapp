@@ -1,5 +1,5 @@
 import { View, Text, Button } from '@tarojs/components'
-import Taro, { useLoad, usePullDownRefresh } from '@tarojs/taro'
+import Taro, { useLoad, usePullDownRefresh, useDidShow } from '@tarojs/taro'
 import { useState } from 'react'
 import { CircleCheck, Circle, Calendar, Bell, Clock, Settings, Trash, RefreshCw } from 'lucide-react-taro'
 import { Network } from '@/network'
@@ -80,24 +80,55 @@ export default function TodoListPage() {
       console.log('调用登录函数...')
       const user = await login()
 
-      console.log('登录成功，更新昵称...')
+      console.log('登录成功，更新昵称和头像...')
 
-      // 更新昵称
-      if (nickname) {
-        const openid = Taro.getStorageSync('openid')
-        console.log('更新用户昵称:', nickname)
-        await Network.request({
-          url: '/api/users/settings',
-          method: 'PUT',
-          header: {
-            'x-user-openid': openid,
-          },
-          data: {
-            nickname,
-          },
-        })
-        user.nickname = nickname
+      // 上传头像（如果有）
+      let avatarKey: string | undefined
+      if (avatarUrl && avatarUrl.startsWith('http://tmp/')) {
+        console.log('上传头像:', avatarUrl)
+
+        try {
+          // 下载临时头像
+          const downloadRes = await Network.downloadFile({
+            url: avatarUrl,
+          })
+          console.log('下载临时头像成功:', downloadRes.tempFilePath)
+
+          // 上传到后端
+          const uploadRes = await Network.uploadFile({
+            url: '/api/users/upload-avatar',
+            filePath: downloadRes.tempFilePath,
+            name: 'file',
+          })
+
+          console.log('上传头像响应:', uploadRes.data)
+
+          if (uploadRes.data && typeof uploadRes.data === 'string') {
+            const uploadData = JSON.parse(uploadRes.data)
+            if (uploadData.code === 200) {
+              avatarKey = uploadData.data.avatarKey
+              console.log('头像上传成功，avatarKey:', avatarKey)
+            }
+          }
+        } catch (error) {
+          console.error('上传头像失败:', error)
+          // 头像上传失败不影响授权流程，继续执行
+        }
       }
+
+      const openid = Taro.getStorageSync('openid')
+      console.log('更新用户设置:', { nickname, avatarKey })
+      await Network.request({
+        url: '/api/users/settings',
+        method: 'PUT',
+        header: {
+          'x-user-openid': openid,
+        },
+        data: {
+          nickname,
+          avatarKey,
+        },
+      })
 
       // 保存授权状态
       Taro.setStorageSync('hasAuthorized', true)
@@ -292,6 +323,19 @@ export default function TodoListPage() {
       // 没有用户信息，显示授权弹窗
       console.log('未登录，显示授权弹窗')
       setShowAuthModal(true)
+    }
+  })
+
+  // 页面显示时重新加载数据（用于解决 switchTab 不会触发 useLoad 的问题）
+  useDidShow(() => {
+    console.log('页面显示，刷新数据')
+
+    const storedUserId = Taro.getStorageSync('userId')
+    const storedOpenid = Taro.getStorageSync('openid')
+
+    if (storedUserId && storedOpenid) {
+      loadTodos()
+      loadUserSettings()
     }
   })
 

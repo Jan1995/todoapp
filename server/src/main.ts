@@ -1,8 +1,17 @@
 // 使用 require 导入 dotenv（因为 ESM 模块导入有问题）
 const dotenv = require('dotenv')
+const path = require('path')
 
-// 加载环境变量（使用绝对路径）
-dotenv.config({ path: '/workspace/projects/.env.local' })
+// 加载环境变量
+// 1. 先尝试从 .env.local 文件加载（开发环境）
+// 2. 如果文件不存在，则使用系统环境变量（生产环境）
+const envPath = path.join(process.cwd(), '.env.local')
+if (require('fs').existsSync(envPath)) {
+  dotenv.config({ path: envPath })
+  console.log('✅ 已从 .env.local 加载环境变量（开发环境）')
+} else {
+  console.log('⚠️  .env.local 文件不存在，使用系统环境变量（生产环境）')
+}
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@/app.module';

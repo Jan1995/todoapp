@@ -110,6 +110,41 @@ export async function login(): Promise<UserSettings> {
     } else {
       // H5 环境：使用降级登录（临时 openid）
       console.log('H5 环境，使用降级登录')
+
+      // H5 环境下让用户选择头像
+      try {
+        console.log('提示用户选择头像...')
+        const chooseRes = await Taro.chooseMedia({
+          count: 1,
+          mediaType: ['image'],
+          sourceType: ['album', 'camera'],
+          sizeType: ['compressed'],
+        })
+
+        if (chooseRes.tempFiles && chooseRes.tempFiles.length > 0) {
+          const tempFile = chooseRes.tempFiles[0]
+          console.log('用户选择了图片:', tempFile.tempFilePath)
+
+          // 上传头像到后端
+          const uploadRes = await Network.uploadFile({
+            url: '/api/users/upload-avatar',
+            filePath: tempFile.tempFilePath,
+            name: 'file',
+          })
+
+          console.log('头像上传响应:', uploadRes.data)
+          const uploadData = JSON.parse(uploadRes.data)
+
+          if (uploadData.code === 200) {
+            avatarKey = uploadData.data.avatarKey
+            console.log('头像上传成功，key:', avatarKey)
+          }
+        }
+      } catch (chooseError) {
+        console.error('用户取消选择图片或选择失败:', chooseError)
+        // 用户取消不影响登录流程
+      }
+
       // 检查是否已经有临时 openid
       const storedOpenid = Taro.getStorageSync('openid')
       if (storedOpenid) {
@@ -121,6 +156,7 @@ export async function login(): Promise<UserSettings> {
           data: {
             openid: storedOpenid,
             nickname: 'H5用户',
+            avatarKey,
           },
         })
         console.log('使用已存储 openid 登录响应:', res.data)
@@ -138,6 +174,7 @@ export async function login(): Promise<UserSettings> {
           data: {
             openid: tempOpenid,
             nickname: 'H5用户',
+            avatarKey,
           },
         })
         console.log('新 openid 登录响应:', res.data)

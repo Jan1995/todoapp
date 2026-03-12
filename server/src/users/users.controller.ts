@@ -152,7 +152,7 @@ export class UsersController {
   @Post('login')
   async login(@Body() body: any) {
     try {
-      const { code, nickname, openid } = body;
+      const { code, nickname, openid, avatarKey } = body;
 
       // 如果直接提供了 openid，使用降级登录（用于 H5 环境）
       if (openid) {
@@ -174,7 +174,7 @@ export class UsersController {
         };
       }
 
-      const user = await this.usersService.loginOrRegister(code, nickname);
+      const user = await this.usersService.loginOrRegister(code, nickname, avatarKey);
 
       return {
         code: 200,

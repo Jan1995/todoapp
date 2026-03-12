@@ -109,7 +109,7 @@ export class UsersService {
   }
 
   // 登录或注册用户
-  async loginOrRegister(code: string, nickname?: string): Promise<UserSettings> {
+  async loginOrRegister(code: string, nickname?: string, avatarKey?: string): Promise<UserSettings> {
     // 1. 调用微信接口获取openid
     const { openid } = await this.code2Session(code);
 
@@ -122,14 +122,23 @@ export class UsersService {
       .single();
 
     if (existingUser && !fetchError) {
-      // 用户已存在，更新昵称（如果提供了）
+      // 用户已存在，更新昵称和头像（如果提供了）
+      const updateData: any = {
+        updated_at: new Date().toISOString(),
+      };
+      
       if (nickname && !existingUser.nickname) {
+        updateData.nickname = nickname;
+      }
+      
+      if (avatarKey && !existingUser.avatar_key) {
+        updateData.avatar_key = avatarKey;
+      }
+
+      if (Object.keys(updateData).length > 1) {
         const { data: updatedUser } = await client
           .from('user_settings')
-          .update({
-            nickname,
-            updated_at: new Date().toISOString(),
-          })
+          .update(updateData)
           .eq('openid', openid)
           .select()
           .single();
@@ -144,6 +153,7 @@ export class UsersService {
       .insert({
         openid,
         nickname: nickname || '用户',
+        avatar_key: avatarKey || null,
         subscribe_daily_reminder: true,
         subscribe_deadline_reminder: true,
       })

@@ -23,8 +23,6 @@ export async function login(): Promise<UserSettings> {
 
   try {
     let user
-    let nickname = '用户'
-    let avatarKey: string | undefined
 
     if (isWeapp) {
       // 小程序环境：使用 Taro.login 获取 code
@@ -39,64 +37,14 @@ export async function login(): Promise<UserSettings> {
         throw new Error('获取登录凭证失败，请检查微信开发者工具设置')
       }
 
-      // 获取用户信息（头像和昵称）
-      try {
-        console.log('调用 Taro.getUserProfile() 获取用户信息...')
-        const profileRes = await Taro.getUserProfile({
-          desc: '用于完善用户资料',
-        })
-
-        if (profileRes.userInfo) {
-          console.log('获取到用户信息:', profileRes.userInfo)
-          nickname = profileRes.userInfo.nickName || '用户'
-
-          // 如果用户选择了头像，上传头像
-          if (profileRes.userInfo.avatarUrl) {
-            console.log('用户选择了头像，开始上传...')
-            try {
-              // 下载头像图片到本地临时路径
-              const downloadRes = await Network.downloadFile({
-                url: profileRes.userInfo.avatarUrl,
-              })
-
-              console.log('头像下载成功:', downloadRes.tempFilePath)
-
-              // 上传头像到后端
-              const uploadRes = await Network.uploadFile({
-                url: '/api/users/upload-avatar',
-                filePath: downloadRes.tempFilePath,
-                name: 'file',
-              })
-
-              console.log('头像上传响应:', uploadRes.data)
-
-              const uploadData = JSON.parse(uploadRes.data)
-              if (uploadData.code === 200) {
-                avatarKey = uploadData.data.avatarKey
-                console.log('头像上传成功，key:', avatarKey)
-              }
-            } catch (avatarError) {
-              console.error('头像上传失败:', avatarError)
-              // 头像上传失败不影响登录流程
-            }
-          }
-        }
-      } catch (profileError) {
-        console.error('获取用户信息失败:', profileError)
-        // 用户拒绝授权不影响登录流程，使用默认昵称
-        console.log('用户拒绝授权，使用默认昵称')
-      }
-
       // 调用后端登录接口
       console.log('调用后端登录接口...')
-      console.log('登录参数:', { code, nickname, avatarKey })
       const res = await Network.request({
         url: '/api/users/login',
         method: 'POST',
         data: {
           code,
-          nickname,
-          avatarKey,
+          nickname: '用户',
         },
       })
 
@@ -110,41 +58,6 @@ export async function login(): Promise<UserSettings> {
     } else {
       // H5 环境：使用降级登录（临时 openid）
       console.log('H5 环境，使用降级登录')
-
-      // H5 环境下让用户选择头像
-      try {
-        console.log('提示用户选择头像...')
-        const chooseRes = await Taro.chooseMedia({
-          count: 1,
-          mediaType: ['image'],
-          sourceType: ['album', 'camera'],
-          sizeType: ['compressed'],
-        })
-
-        if (chooseRes.tempFiles && chooseRes.tempFiles.length > 0) {
-          const tempFile = chooseRes.tempFiles[0]
-          console.log('用户选择了图片:', tempFile.tempFilePath)
-
-          // 上传头像到后端
-          const uploadRes = await Network.uploadFile({
-            url: '/api/users/upload-avatar',
-            filePath: tempFile.tempFilePath,
-            name: 'file',
-          })
-
-          console.log('头像上传响应:', uploadRes.data)
-          const uploadData = JSON.parse(uploadRes.data)
-
-          if (uploadData.code === 200) {
-            avatarKey = uploadData.data.avatarKey
-            console.log('头像上传成功，key:', avatarKey)
-          }
-        }
-      } catch (chooseError) {
-        console.error('用户取消选择图片或选择失败:', chooseError)
-        // 用户取消不影响登录流程
-      }
-
       // 检查是否已经有临时 openid
       const storedOpenid = Taro.getStorageSync('openid')
       if (storedOpenid) {
@@ -155,8 +68,7 @@ export async function login(): Promise<UserSettings> {
           method: 'POST',
           data: {
             openid: storedOpenid,
-            nickname: 'H5用户',
-            avatarKey,
+            nickname: '用户',
           },
         })
         console.log('使用已存储 openid 登录响应:', res.data)
@@ -174,7 +86,6 @@ export async function login(): Promise<UserSettings> {
           data: {
             openid: tempOpenid,
             nickname: 'H5用户',
-            avatarKey,
           },
         })
         console.log('新 openid 登录响应:', res.data)

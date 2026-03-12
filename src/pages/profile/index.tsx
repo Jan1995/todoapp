@@ -77,12 +77,10 @@ export default function ProfilePage() {
       })
 
       if (res.data.code === 200) {
-        console.log('用户设置数据:', res.data.data)
         setUserSettings(res.data.data)
 
         // 如果有 avatar_key，获取头像 URL
         if (res.data.data.avatar_key) {
-          console.log('检测到 avatar_key，正在获取头像URL:', res.data.data.avatar_key)
           try {
             const avatarRes = await Network.request({
               url: '/api/users/avatar-url',
@@ -92,16 +90,12 @@ export default function ProfilePage() {
               },
             })
 
-            console.log('头像URL响应:', avatarRes.data)
             if (avatarRes.data.code === 200) {
               setAvatarUrl(avatarRes.data.data.avatarUrl)
-              console.log('头像URL已设置:', avatarRes.data.data.avatarUrl)
             }
           } catch (error) {
             console.error('获取头像URL失败:', error)
           }
-        } else {
-          console.log('用户未设置头像')
         }
       }
     } catch (error) {
@@ -145,83 +139,6 @@ export default function ProfilePage() {
       console.error('加载统计失败:', error)
     } finally {
       setLoading(false)
-    }
-  }
-
-  // 选择并上传头像
-  const handleUploadAvatar = async () => {
-    try {
-      const res = await Taro.chooseMedia({
-        count: 1,
-        mediaType: ['image'],
-        sourceType: ['album', 'camera'],
-        sizeType: ['compressed'],
-      })
-
-      if (res.tempFiles && res.tempFiles.length > 0) {
-        const tempFile = res.tempFiles[0]
-        Taro.showLoading({ title: '上传中...' })
-
-        try {
-          // 1. 上传头像到后端
-          const uploadRes = await Network.uploadFile({
-            url: '/api/users/upload-avatar',
-            filePath: tempFile.tempFilePath,
-            name: 'file',
-          })
-
-          console.log('头像上传响应:', uploadRes.data)
-
-          const uploadData = JSON.parse(uploadRes.data)
-          if (uploadData.code === 200) {
-            const avatarKey = uploadData.data.avatarKey
-
-            // 2. 更新用户设置
-            const openid = Taro.getStorageSync('openid')
-            const updateRes = await Network.request({
-              url: '/api/users/settings',
-              method: 'PUT',
-              header: {
-                'x-user-openid': openid,
-              },
-              data: {
-                avatarKey,
-              },
-            })
-
-            console.log('更新用户设置响应:', updateRes.data)
-
-            if (updateRes.data.code === 200) {
-              // 3. 重新加载用户信息
-              await loadUserInfo()
-              Taro.showToast({
-                title: '头像设置成功',
-                icon: 'success',
-              })
-            } else {
-              throw new Error(updateRes.data.msg || '更新失败')
-            }
-          } else {
-            throw new Error(uploadData.msg || '上传失败')
-          }
-        } catch (error) {
-          console.error('头像上传失败:', error)
-          Taro.showToast({
-            title: '上传失败',
-            icon: 'none',
-          })
-        } finally {
-          Taro.hideLoading()
-        }
-      }
-    } catch (error) {
-      console.error('选择图片失败:', error)
-      if (error.errMsg && !error.errMsg.includes('cancel')) {
-        Taro.showToast({
-          title: '选择图片失败',
-          icon: 'none',
-        })
-      }
     }
   }
 
@@ -360,22 +277,17 @@ export default function ProfilePage() {
       {/* 头部用户信息卡片 */}
       <View className="bg-gradient-to-br from-blue-500 to-blue-600 px-6 pt-12 pb-8">
         <View className="flex items-center">
-          <View
-            className="w-16 h-16 rounded-full border-2 border-white/30 overflow-hidden"
-            onClick={handleUploadAvatar}
-          >
-            {avatarUrl ? (
-              <Image
-                src={avatarUrl}
-                className="w-full h-full"
-                mode="aspectFill"
-              />
-            ) : (
-              <View className="w-full h-full bg-white/20 flex items-center justify-center">
-                <UserIcon size={32} color="#ffffff" />
-              </View>
-            )}
-          </View>
+          {avatarUrl ? (
+            <Image
+              src={avatarUrl}
+              className="w-16 h-16 rounded-full border-2 border-white/30"
+              mode="aspectFill"
+            />
+          ) : (
+            <View className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
+              <UserIcon size={32} color="#ffffff" />
+            </View>
+          )}
           <View className="ml-4 flex-1">
             <Text className="block text-xl font-bold text-white mb-1">
               {userSettings?.nickname || '用户'}
@@ -385,9 +297,6 @@ export default function ProfilePage() {
             </Text>
           </View>
         </View>
-        <Text className="block text-xs text-white/60 mt-3">
-          点击头像可更换图片
-        </Text>
       </View>
 
       {/* 统计信息 */}

@@ -60,13 +60,9 @@ export class UsersController {
   @Get('avatar-url')
   async getAvatarUrl(@Headers('x-user-openid') openid: string) {
     try {
-      console.log('获取头像URL请求，openid:', openid);
       const settings = await this.usersService.getSettings(openid);
-      console.log('用户设置数据:', settings);
 
-      // Supabase 返回 snake_case 字段，需要用类型断言访问
-      if (!(settings as any).avatar_key) {
-        console.log('用户未设置头像');
+      if (!settings.avatarKey) {
         return {
           code: 404,
           msg: '用户未设置头像',
@@ -74,16 +70,12 @@ export class UsersController {
         };
       }
 
-      console.log('avatar_key:', (settings as any).avatar_key);
-
       // 使用 Storage SDK 生成签名 URL
       const storage = this.getStorage();
       const avatarUrl = await storage.generatePresignedUrl({
-        key: (settings as any).avatar_key,
+        key: settings.avatarKey,
         expireTime: 86400, // 24小时有效期
       });
-
-      console.log('生成的头像URL:', avatarUrl);
 
       return {
         code: 200,
@@ -152,7 +144,7 @@ export class UsersController {
   @Post('login')
   async login(@Body() body: any) {
     try {
-      const { code, nickname, openid, avatarKey } = body;
+      const { code, nickname, openid } = body;
 
       // 如果直接提供了 openid，使用降级登录（用于 H5 环境）
       if (openid) {
@@ -174,7 +166,7 @@ export class UsersController {
         };
       }
 
-      const user = await this.usersService.loginOrRegister(code, nickname, avatarKey);
+      const user = await this.usersService.loginOrRegister(code, nickname);
 
       return {
         code: 200,

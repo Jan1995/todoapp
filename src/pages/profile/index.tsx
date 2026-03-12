@@ -77,10 +77,12 @@ export default function ProfilePage() {
       })
 
       if (res.data.code === 200) {
+        console.log('用户设置数据:', res.data.data)
         setUserSettings(res.data.data)
 
         // 如果有 avatar_key，获取头像 URL
         if (res.data.data.avatar_key) {
+          console.log('检测到 avatar_key，正在获取头像URL:', res.data.data.avatar_key)
           try {
             const avatarRes = await Network.request({
               url: '/api/users/avatar-url',
@@ -90,12 +92,16 @@ export default function ProfilePage() {
               },
             })
 
+            console.log('头像URL响应:', avatarRes.data)
             if (avatarRes.data.code === 200) {
               setAvatarUrl(avatarRes.data.data.avatarUrl)
+              console.log('头像URL已设置:', avatarRes.data.data.avatarUrl)
             }
           } catch (error) {
             console.error('获取头像URL失败:', error)
           }
+        } else {
+          console.log('用户未设置头像')
         }
       }
     } catch (error) {

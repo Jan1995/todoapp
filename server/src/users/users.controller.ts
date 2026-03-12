@@ -60,9 +60,13 @@ export class UsersController {
   @Get('avatar-url')
   async getAvatarUrl(@Headers('x-user-openid') openid: string) {
     try {
+      console.log('获取头像URL请求，openid:', openid);
       const settings = await this.usersService.getSettings(openid);
+      console.log('用户设置数据:', settings);
 
-      if (!settings.avatarKey) {
+      // Supabase 返回 snake_case 字段，需要用类型断言访问
+      if (!(settings as any).avatar_key) {
+        console.log('用户未设置头像');
         return {
           code: 404,
           msg: '用户未设置头像',
@@ -70,12 +74,16 @@ export class UsersController {
         };
       }
 
+      console.log('avatar_key:', (settings as any).avatar_key);
+
       // 使用 Storage SDK 生成签名 URL
       const storage = this.getStorage();
       const avatarUrl = await storage.generatePresignedUrl({
-        key: settings.avatarKey,
+        key: (settings as any).avatar_key,
         expireTime: 86400, // 24小时有效期
       });
+
+      console.log('生成的头像URL:', avatarUrl);
 
       return {
         code: 200,
